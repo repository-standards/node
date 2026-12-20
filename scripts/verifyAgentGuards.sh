@@ -41,6 +41,23 @@ score() { # score <script> <command>
   fi
 }
 
+# Same shape as score(), for a case that has to bypass payload() to be malformed at all: JSON
+# it cannot build. jq's own parse error goes to lib.sh's own stderr redirect now, not here, so
+# this does not need score()'s errtext handling to tell a real parse failure from a broken guard.
+score_raw() { # score_raw <script> <raw-stdin>
+  local script="$1" raw="$2" out rc
+  out="$(printf '%s' "${raw}" | "${HOOKS}/${script}" 2>/dev/null)"
+  rc=$?
+  if [ "${rc}" -ne 0 ]; then printf 'BROKEN:exit %s' "${rc}"; return; fi
+  if [ -z "${out}" ]; then printf 'allow'; return; fi
+  if printf '%s' "${out}" \
+    | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1; then
+    printf 'DENY'
+  else
+    printf 'BROKEN:output is not a deny verdict: %s' "${out%%$'\n'*}"
+  fi
+}
+
 check() { # check <script> <DENY|allow> <command>
   local script="$1" expect="$2" cmd="$3" got label
   got="$(score "${script}" "${cmd}")"
@@ -64,6 +81,13 @@ assert() { # assert <what> <expected> <actual>
 }
 
 DB=no-remote-db-writes.sh
+echo "== remote-database write guard: malformed payload fails closed"
+# Truncated mid-object: valid JSON and "no command" both parse as an empty CMD, and only jq's
+# exit code (checked in lib.sh's read_command, not the empty string itself) tells this apart
+# from either. A guard that let this through would pass the exact payload shape a truncated
+# hook invocation actually produces.
+assert "DB guard denies a payload that does not parse as JSON" \
+  DENY "$(score_raw "${DB}" '{"tool_input":{"command":"psql -h prod')"
 echo "== remote-database write guard"
 check "${DB}" DENY  'psql -h prod-db.example.com -U admin -c "DELETE FROM users"'
 check "${DB}" DENY  "psql -h prod-db.example.com -U admin -f migration.sql"
@@ -112,6 +136,21 @@ check "${DB}" DENY  'psql -h "prod-db.example.com" -c "DROP TABLE users"'
 # An explicit host beats the environment, because psql resolves it that way too.
 check "${DB}" allow 'PGHOST=prod-db.example.com psql -h localhost -c "DROP TABLE users"'
 check "${DB}" allow 'PGHOST=localhost psql -c "DROP TABLE users"'
+# The environment reaches a client from the segment that exports it, or from a bare assignment
+# that names a remote host - and from nowhere else. Read from the whole command, a search for
+# the assignment is a remote client, and an early local assignment vouches for a later client
+# that never saw it.
+check "${DB}" DENY  'export PGHOST=prod-db.example.com; psql -c "DROP TABLE users"'
+check "${DB}" DENY  $'PGHOST=prod-db.example.com\npsql -c "DROP TABLE users"'
+check "${DB}" allow 'grep -rn "PGHOST=prod-db.example.com" docs/; psql -c "DROP TABLE t"'
+check "${DB}" allow 'export PGHOST=prod-db.example.com; PGHOST=localhost psql -c "DROP TABLE t"'
+# A lone `&` runs both sides too, so a search or a local client before it vouches for nothing;
+# the `&` of a redirection is not a separator.
+check "${DB}" DENY  'grep -rn "DROP TABLE" docs/ & psql -h prod-db.example.com -c "DROP TABLE t"'
+check "${DB}" DENY  'psql -h localhost -c "select 1" & psql -h prod-db.example.com -c "DROP TABLE t"'
+check "${DB}" DENY  'psql -h localhost -c "select 1"&psql -h prod-db.example.com -c "DROP TABLE t"'
+check "${DB}" allow 'psql -h localhost -c "DROP TABLE t" 2>&1 | tail -5'
+check "${DB}" allow 'psql -h localhost -c "DROP TABLE t" &> out.log'
 # Quoting a local host does not make it remote.
 check "${DB}" allow 'psql -h "localhost" -c "TRUNCATE t"'
 check "${DB}" allow "psql -h '127.0.0.1' -c \"DROP TABLE t\""
@@ -176,7 +215,144 @@ check "${DB}" DENY  "mysqlimport -h prod-db.example.com app /tmp/users.txt"
 check "${DB}" allow "pg_restore -h localhost -d app dump.tar"
 check "${DB}" allow "pg_restore --list dump.tar"
 
+# A migration or seed runner names no client and no statement, so every case above is blind to
+# it, and it applies a whole migration to whatever host its environment resolves. The guard
+# resolves that host the way the runner does - the command, an earlier export, the process
+# environment, the env files - so the suite has to own every one of those places: the process
+# variables are cleared here and set per case, and the env files are fixtures selected per case.
+# Found by an adopting monorepo whose own guard already covered its runner.
+echo "== remote-database write guard: migration and seed runners"
+for v in DB_HOST DATABASE_HOST POSTGRES_HOST PGHOST PGHOSTADDR MYSQL_HOST DATABASE_URL DB_URL DB_SSL_TUNNEL PGSSLTUNNEL; do
+  unset "${v}"
+done
+ENVDIR="$(mktemp -d 2>/dev/null || printf '')"
+if [ -z "${ENVDIR}" ] || [ ! -d "${ENVDIR}" ]; then
+  printf '  FAIL could not create a temp dir, so the runner cases never ran\n'
+  FAILURES=$((FAILURES + 1))
+else
+  printf 'DB_HOST=localhost\nDB_PORT=5432\n' > "${ENVDIR}/local.env"
+  printf 'DB_HOST=localhost\nDB_HOST=prod-db.example.com # the last assignment wins\n' > "${ENVDIR}/remote.env"
+  printf 'export DB_HOST="prod-db.example.com"\r\n' > "${ENVDIR}/export-crlf.env"
+  printf 'DATABASE_URL=postgres://app:pw@prod-db.example.com:5432/app\n' > "${ENVDIR}/url.env"
+  printf 'DATABASE_URL=postgresql://app:pw@localhost:5432/app\n' > "${ENVDIR}/url-local.env"
+  printf 'DB_HOST=localhost\nDB_SSL_TUNNEL=true\n' > "${ENVDIR}/tunnel.env"
+  printf '# DB_HOST=prod-db.example.com\n' > "${ENVDIR}/commented.env"
+
+  # runner <env files under ENVDIR, or -> <NAME=value for the process environment, or -> <DENY|allow> <command>
+  # The env files default to one that does not exist, so a case that names none is judged on
+  # the command and the process environment alone. No subshell: FAILURES has to survive.
+  runner() {
+    local files="" f got label
+    for f in $1; do
+      [ "${f}" = - ] || files="${files}${files:+ }${ENVDIR}/${f}"
+    done
+    export REMOTE_DB_ENV_FILES="${files:-${ENVDIR}/missing.env}"
+    [ "$2" = - ] || export "$2"
+    got="$(score "${DB}" "$4")"
+    [ "$2" = - ] || unset "${2%%=*}"
+    unset REMOTE_DB_ENV_FILES
+    label="$4"
+    [ "$2" = - ] || label="${label}  [env: $2]"
+    [ "$1" = - ] || label="${label}  [env file: $1]"
+    assert "${label}" "$3" "${got}"
+  }
+
+  # The host named on the command, across the runners a repo is likely to have.
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm --filter @app/database-schema migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm seed'
+  runner - - DENY  'DB_HOST=prod-db.example.com npm run db:migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com node scripts/migrate/run.mjs'
+  runner - - DENY  'DATABASE_URL=postgres://app:pw@prod-db.example.com:5432/app npx prisma migrate deploy'
+  runner - - DENY  'DATABASE_URL=postgres://app:pw@prod-db.example.com/app prisma db push'
+  runner - - DENY  'DB_HOST=prod-db.example.com bundle exec rails db:migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com python manage.py migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com alembic upgrade head'
+  runner - - DENY  'DB_HOST=prod-db.example.com flyway migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com dotnet ef database update'
+  runner - - DENY  'DB_HOST=prod-db.example.com mix ecto.migrate'
+  runner - - DENY  'DB_HOST=prod-db.example.com docker compose exec app pnpm migrate'
+  runner - - allow 'DB_HOST=localhost pnpm migrate'
+  runner - - allow 'DB_HOST=127.0.0.1 pnpm seed'
+  runner - - allow 'DATABASE_URL=postgresql://app:pw@localhost:5432/app npx prisma migrate deploy'
+  runner - - allow 'DATABASE_URL=sqlite:./dev.db pnpm migrate'
+  runner - - allow 'DB_HOST=localhost bundle exec rails db:migrate'
+  runner - - allow 'DB_HOST=localhost python manage.py migrate'
+  # Reading a remote database is allowed, and the runners' read-only modes read - unless
+  # `--reset` rides along.
+  runner - - allow 'DB_HOST=prod-db.example.com pnpm migrate:status'
+  runner - - allow 'DB_HOST=prod-db.example.com python manage.py migrate --plan'
+  runner - - allow 'DB_HOST=prod-db.example.com tsx migrate/index.ts --status'
+  runner - - allow 'DB_HOST=prod-db.example.com pnpm tsx migrate/index.ts --dry-run'
+  runner - - allow 'DB_HOST=prod-db.example.com npx prisma migrate status'
+  runner - - allow 'DB_HOST=prod-db.example.com bundle exec rails db:migrate:status'
+  runner - - allow 'DB_HOST=prod-db.example.com flyway info'
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm migrate:status --reset'
+  # A flag after a package-manager script lands at the end of whatever the script expands to.
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm migrate --dry-run'
+  runner - - DENY  'DB_HOST=prod-db.example.com pnpm seed-with-reset --status'
+  runner - - DENY  'DB_HOST=prod-db.example.com npm run db:seed --verify'
+  runner - - DENY  'DB_HOST=prod-db.example.com yarn migrate --status'
+  # A lone `&` separates: the read-only half vouches for nothing.
+  runner - DB_HOST=prod-db.example.com DENY  'pnpm migrate:status & pnpm migrate'
+  runner remote.env - DENY  'pnpm migrate:status&pnpm seed'
+  runner remote.env - allow 'pnpm migrate:status 2>&1 | tail -20'
+  runner remote.env - allow 'pnpm migrate:status &> status.log'
+  # Words that look like the verb and are not, and reading about the runner rather than running it.
+  runner - - allow 'pnpm update'
+  runner - - allow 'npm run build'
+  runner - - allow 'pnpm --filter web-app dev'
+  runner - - allow "grep -rn 'pnpm migrate' docs/"
+  runner - - allow 'git log --oneline -- database/migrate/'
+  # A host carried from an earlier segment: an export carries what it names; a bare assignment
+  # carries only a remote host, because nothing says a later command will read it - so a bare
+  # local one after an exported remote one does not clear it. The maintainer's call, made on
+  # the safe side. An assignment on the runner's own segment beats anything carried.
+  runner - - DENY  'export DB_HOST=prod-db.example.com; pnpm migrate'
+  runner - - DENY  $'DB_HOST=prod-db.example.com\npnpm migrate'
+  runner - - DENY  'export DATABASE_URL=postgres://app:pw@prod-db.example.com/app && npx prisma migrate deploy'
+  runner - - allow 'export DB_HOST=localhost; pnpm migrate'
+  runner - - allow 'export DB_HOST=prod-db.example.com; DB_HOST=localhost pnpm migrate'
+  runner - - allow 'DB_HOST=prod-db.example.com pnpm migrate:status; DB_HOST=localhost pnpm migrate'
+  runner - - DENY  'export DB_HOST=prod-db.example.com; DB_HOST=localhost; pnpm migrate'
+  # The process environment, which the Bash tool inherits. The command beats it.
+  runner - DB_HOST=prod-db.example.com DENY  'pnpm migrate'
+  runner - DB_HOST=localhost allow 'pnpm migrate'
+  runner - DATABASE_URL=postgres://app:pw@prod-db.example.com/app DENY  'npx prisma migrate deploy'
+  runner - PGHOST=prod-db.example.com DENY  'python manage.py migrate'
+  runner - DB_SSL_TUNNEL=true DENY  'pnpm migrate'
+  runner - DB_HOST=localhost DENY  'DB_HOST=prod-db.example.com pnpm migrate'
+  runner - DB_HOST=prod-db.example.com allow 'DB_HOST=localhost pnpm migrate'
+  # The env files the runner reads: the last assignment wins, `export`, quotes, a trailing
+  # comment and CRLF are all stripped, a commented-out host is no host, every listed file that
+  # names a host is judged, and a tunnel ends at a remote database whatever host it names.
+  runner local.env - allow 'pnpm migrate'
+  runner remote.env - DENY  'pnpm migrate'
+  runner export-crlf.env - DENY  'pnpm migrate'
+  runner url.env - DENY  'npx prisma migrate deploy'
+  runner url-local.env - allow 'npx prisma migrate deploy'
+  runner tunnel.env - DENY  'pnpm migrate'
+  runner commented.env - DENY  'pnpm migrate'
+  runner 'local.env remote.env' - DENY  'pnpm migrate'
+  runner remote.env - allow 'DB_HOST=localhost pnpm migrate'
+  runner remote.env - allow 'pnpm migrate:status'
+  runner remote.env DB_HOST=localhost allow 'pnpm migrate'
+  runner local.env DB_HOST=prod-db.example.com DENY  'pnpm migrate'
+  runner local.env - DENY  'DB_SSL_TUNNEL=true pnpm migrate'
+  # No host anywhere is a denial, not a pass: the runner is reading a place the guard cannot see.
+  runner - - DENY  'pnpm migrate'
+  runner - - DENY  'yarn seed'
+  runner - - DENY  'docker compose exec app pnpm migrate'
+  runner - - allow 'pnpm migrate:status'
+
+  rm -f "${ENVDIR}"/*.env
+  rmdir "${ENVDIR}"
+fi
+
 PUSH=no-force-push.sh
+echo "== force-push guard: malformed payload fails closed"
+assert "force-push guard denies a payload that does not parse as JSON" \
+  DENY "$(score_raw "${PUSH}" 'not json at all')"
 echo "== force-push guard"
 check "${PUSH}" DENY  "git push --force origin main"
 check "${PUSH}" DENY  "git push --force-with-lease origin feature"
@@ -207,6 +383,9 @@ check "${PUSH}" allow "git commit -m 'do not force push'"
 check "${PUSH}" allow "git commit --amend --no-edit && git push origin feature"
 
 SEC=no-ci-secret-writes.sh
+echo "== CI secrets guard: malformed payload fails closed"
+assert "CI secrets guard denies a payload that does not parse as JSON" \
+  DENY "$(score_raw "${SEC}" '{"tool_input":')"
 echo "== CI secrets guard"
 check "${SEC}" DENY  "gh secret set MY_TOKEN --body abc"
 check "${SEC}" DENY  "gh variable delete FOO"
@@ -219,6 +398,13 @@ check "${SEC}" allow "grep -rn 'gh secret set' docs/"
 check "${SEC}" allow "rg 'gh variable delete' --glob '*.md'"
 # But a search tool that runs the command in a substitution really does run it.
 check "${SEC}" DENY  "echo \$(gh secret set TOKEN --body x)"
+# The REST route sets the same secret without the `gh secret` verb. Nothing asserted this branch
+# before, so its pattern could rot unnoticed - and it had: `\+` in a basic regex is a GNU and BSD
+# extension, not POSIX, and only a case here proves the match on the grep that is running.
+check "${SEC}" DENY  "gh api -X PUT repos/o/r/actions/secrets/NAME --input -"
+check "${SEC}" DENY  "gh api --method PATCH repos/o/r/actions/variables/NAME -f value=x"
+check "${SEC}" allow "gh api repos/o/r/actions/secrets"
+check "${SEC}" allow "grep -rn 'gh api' docs/"
 
 # The dispatcher, and the wiring that reaches it. Every guard above fails closed on a missing jq
 # or an unreadable lib.sh, and then the outermost link failed open: settings.json named each guard
@@ -240,6 +426,10 @@ out="$(printf '%s' "${DISPATCH_PAYLOAD}" | "${HOOKS}/guards.sh" 2>/dev/null)"
 assert "dispatcher relays a guard's denial" DENY "$(verdict "${out}")"
 out="$(printf '{"tool_input":{"command":"pnpm test:unit"}}' | "${HOOKS}/guards.sh" 2>/dev/null)"
 assert "dispatcher passes a clean command" allow "$(verdict "${out}")"
+# A malformed payload reaches every guard through the dispatcher's own buffer-and-replay, so the
+# fix has to hold there too, not just when a guard script is invoked on its own.
+out="$(printf 'not json at all' | "${HOOKS}/guards.sh" 2>/dev/null)"
+assert "dispatcher relays a denial for a payload that does not parse as JSON" DENY "$(verdict "${out}")"
 
 SANDBOX="$(mktemp -d 2>/dev/null || printf '')"
 if [ -z "${SANDBOX}" ] || [ ! -d "${SANDBOX}" ]; then
@@ -382,7 +572,7 @@ else
       verdict "${out}"
     }
     assert "a gated artifact with nothing asked is refused" DENY \
-      "$(elicit '{"tool_name":"Write","tool_input":{"file_path":"docs/personas.md"}}')"
+      "$(elicit '{"tool_name":"Write","tool_input":{"file_path":"docs/roles.md"}}')"
     assert "a declared stub is allowed through" allow \
       "$(elicit '{"tool_name":"Write","tool_input":{"file_path":"docs/personas.md","content":"adopt.personas: absent"}}')"
     assert "a path no point gates is left alone" allow \
@@ -393,10 +583,30 @@ else
     TRACKED="$(git -C "${FIX}" ls-files | head -1)"
     assert "moving a path the repository already tracks is refused" DENY \
       "$(elicit "$(printf '{"tool_name":"Bash","tool_input":{"command":"git mv %s moved-aside"}}' "${TRACKED}")")"
+    # The destination-first spellings. Detached `-t DIR` was handled; attached `-tDIR` and
+    # `--target-directory=DIR` read as unknown flags, so the only source was popped as the
+    # destination and a gated tree moved with the guard silent.
+    assert "moving a tracked path with --target-directory=DIR is refused" DENY \
+      "$(elicit "$(printf '{"tool_name":"Bash","tool_input":{"command":"mv --target-directory=moved-aside %s"}}' "${TRACKED}")")"
+    assert "moving a tracked path with -tDIR is refused" DENY \
+      "$(elicit "$(printf '{"tool_name":"Bash","tool_input":{"command":"git mv -tmoved-aside %s"}}' "${TRACKED}")")"
+    assert "moving a tracked path with -t DIR is refused" DENY \
+      "$(elicit "$(printf '{"tool_name":"Bash","tool_input":{"command":"mv -t moved-aside %s"}}' "${TRACKED}")")"
     assert "moving a file the repository never tracked is not this guard's business" allow \
       "$(elicit '{"tool_name":"Bash","tool_input":{"command":"mv untracked-scratch.tmp elsewhere.tmp"}}')"
     assert "an ordinary shell command is not read as a rename" allow \
       "$(elicit "$(printf '{"tool_name":"Bash","tool_input":{"command":"ls %s"}}' "${TRACKED}")")"
+    # A malformed call payload is a different failure than a malformed points file: this is the
+    # guard's own stdin, not something it reads off disk after parsing that stdin successfully.
+    assert "a payload that does not parse as JSON refuses the gated write" DENY \
+      "$(elicit 'not json at all')"
+    # A points file that exists but does not parse is not the same as none declared: the gate
+    # is declared, a guard that cannot read it has not checked anything, so it refuses.
+    cp "${FIX}/.claude/elicitation/points.json" "${FIX}/points.json.good"
+    printf '{ not json\n' > "${FIX}/.claude/elicitation/points.json"
+    assert "a points file that does not parse refuses the gated write" DENY \
+      "$(elicit '{"tool_name":"Write","tool_input":{"file_path":"docs/roles.md"}}')"
+    mv "${FIX}/points.json.good" "${FIX}/.claude/elicitation/points.json"
     # Two of the three above expect `allow`, and a guard that never ran also produces no output.
     # So the scorer is shown catching a dead one, on the same payload that legitimately passes.
     printf 'throw new Error("dead");\n' > "${FIX}/crash.mjs"

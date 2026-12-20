@@ -29,7 +29,7 @@ guard's `blocked:<id>` shape is the model, and this is the same shape for the sa
 remainder it names must be a row that exists and is not this one, or the split is work that
 vanished at the close.
 
-| id | title | cap | persona | owner | assignee | size | why | source | DoD | status |
+| id | title | cap | role | owner | assignee | size | why | source | DoD | status |
 |----|-------|-----|---------|-------|----------|------|-----|--------|-----|--------|
 | | | | | | | | | | | |
 
@@ -55,4 +55,4 @@ blended figure and neither is about the team that wrote it.
 
 This is the only history the repo keeps about execution, and it is kept because it cannot
 be recomputed later: git can count commits between two dates, but not that *these* intents
-were what the team believed it would finish (ADR-028). -->
+were what the team believed it would finish (standard ADR-028). -->

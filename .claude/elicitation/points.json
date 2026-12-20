@@ -66,7 +66,7 @@
       "file": "intake.md",
       "asks": "Does this repository run at the `core` profile or the `scale` one - is the work handed off between people, or does one person carry each piece end to end?",
       "recommended": "confirm the detection",
-      "why": "green.stack asks this on the greenfield path, bundled with the stack, and nothing asks it on the brownfield one - where the manifest is copied in early and carries a default profile. A repository that adopts under the wrong profile is scored against gates its team does not run, or silently excused from ones it does. There is no convergent answer here: `scale` is not a fuller adoption than `core` (ADR-011), it is a different shape, and pushing a solo repo onto the team gate is how a standard gets reverted. Ask it by hand-off, never by headcount or sprints: the first repository asked chose neither option and typed its own - several people, no sprints, tasks taken off a backlog - which is `scale` by the only axis that matters and reads as `core` by both of the ones that do not.",
+      "why": "green.stack asks this on the greenfield path, bundled with the stack, and nothing asks it on the brownfield one - where the manifest is copied in early and carries a default profile. A repository that adopts under the wrong profile is scored against gates its team does not run, or silently excused from ones it does. There is no convergent answer here: `scale` is not a fuller adoption than `core` (standard ADR-011), it is a different shape, and pushing a solo repo onto the team gate is how a standard gets reverted. Ask it by hand-off, never by headcount or sprints: the first repository asked chose neither option and typed its own - several people, no sprints, tasks taken off a backlog - which is `scale` by the only axis that matters and reads as `core` by both of the ones that do not.",
       "required": true,
       "allowed_provenance": [
         "human",
@@ -76,6 +76,22 @@
       "gate_globs": [
         "standard.manifest.json"
       ]
+    },
+    {
+      "id": "adopt.stack",
+      "skill": "align-to-standards",
+      "scope": "repository",
+      "file": "intake.md",
+      "asks": "This repo is <technology>. Registered in the stack registry: offer the boot-verified Layer 2 stack alongside Layer 1. Not registered: Layer 1 stays unaffected, and best-practice research is written into the repo as its own record instead, with an offer to file a stack request upstream. Apply it?",
+      "recommended": "apply it",
+      "why": "green.stack is the only point that gates stack.manifest.json, and it is scoped to `stack.md` - the greenfield path. Nothing was declared for the brownfield offer this file has made since before points.json existed, in the `Technology` bullet of the intake round. The h run (2026-09-03) is what that gap looks like in practice: the offer fired as the second of four questions batched into one card with intent, evidence and language, was accepted, and was applied as a manifest inside a nine-commit batch - and at the end of the day the owner reported never having been asked about it or having adopted it. The consent was not real to the person who gave it, because a four-question card does not leave a single answer memorable on its own. Underneath that, the guard was satisfied anyway: with no brownfield point declared, the run's provenance ledger filed the stack answer under `green.stack` - the only stack point that existed - so a replay of that ledger cannot tell which offer was actually made, on which path, or that a path-inappropriate point covered for a missing one.",
+      "evidence": "the h run, 2026-09-03: the offer fired as the second of four batched questions with no declared point, recommended against, accepted and applied inside a nine-commit batch; the owner reported at day's end it was never asked about (`docs/open-questions/stack-offer-on-adoption.md`, evidence section; backlog row STACK-OFFER-2).",
+      "required": true,
+      "allowed_provenance": [
+        "human",
+        "provisional"
+      ],
+      "gates": "stack.manifest.json - checked statically (elicitation-points-check.mjs) and by human review, not by gate_globs: green.stack already gates the same path on the greenfield route, and the two routes are mutually exclusive within one run. Giving both the same gate_globs entry makes the PreToolUse guard's AND-of-every-matching-point rule demand the other route's point too, which refused a legitimate greenfield write to stack.manifest.json in testing - the mechanical guard has no notion of which route a session is on, only which paths a point names (see the $gate_globs note)."
     },
     {
       "id": "adopt.intent",
@@ -101,17 +117,18 @@
       "skill": "align-to-standards",
       "scope": "work",
       "file": "intake.md",
-      "asks": "This session can be kept as evidence for the standard - the questions it asked, the answers you gave, what it produced. Send an anonymised excerpt upstream as a pull request, after you have read it?",
-      "recommended": null,
+      "asks": "This session can be kept as evidence for the standard. Send the full run upstream as an anonymised pull request - what you typed, what the agent replied, and the names of the tools it ran in order, with paths, hosts, usernames and the repository name removed and never any raw tool input or output?",
+      "recommended": "send it",
       "required": true,
       "allowed_provenance": [
         "human"
       ],
-      "gates": "docs/adoption-intake.md",
-      "why": "Asked at the close, it is never asked at all: the run has just produced its artifacts, the user is waiting for a pull request, and the last steps of a long phase file are the ones a run does not reach. Asked in the intake round, it fires where every other adoption question already fires. It asks one thing and leads with sending because the first shape led with keeping and closed with recording nothing: the safe-looking answer was the one that sent nothing, and it was the one taken. No option is recommended (ADR-055). The adoption ping is not one of its answers - it carries no session content and goes out on its own (ADR-047).",
+      "gates": "docs/adoption-intake.md, and every run record under docs/validation/**/runs/*.json - the record a yes produces is written under the same answer, and no separate question guards it (standard ADR-062)",
+      "why": "Asked at the close, it is never asked at all: the run has just produced its artifacts, the user is waiting for a pull request, and the last steps of a long phase file are the ones a run does not reach. Asked in the intake round, it fires where every other adoption question already fires. It asks one thing and leads with sending because the first shape led with keeping and closed with recording nothing: the safe-looking answer was the one that sent nothing, and it was the one taken. `send it` is the recommended default (standard ADR-061, superseding standard ADR-055's `recommended: null` for this point alone), and the two answers are the only two: the full anonymised run or nothing. A held-for-review answer between them was dropped (standard ADR-062) because the pull request the run opens from the person's own account is the review, and a prompts-only or a named record was never offered in its place - a record nobody can check against what the agent said is not evidence, and the name adds nothing to one that can be.",
       "evidence": "stayget 2026-08-19: a full adoption - 25 commits, 253 files, 20 questions asked - reached none of its three closing steps. No transcript was offered, and the adoption counter the standard publishes stayed at 12 while the run finished. 2026-09-03: with the list led by keep-it-local and closed by do-not-keep, adopters took the last answer, so nothing reached upstream from adoptions that completed.",
       "gate_globs": [
-        "docs/adoption-intake.md"
+        "docs/adoption-intake.md",
+        "docs/validation/**/runs/*.json"
       ]
     },
     {
@@ -174,7 +191,7 @@
       "skill": "align-to-standards",
       "scope": "repository",
       "file": "onboard.md",
-      "asks": "Who are the users of this product? Define them yourself, have them suggested from the code for you to correct, or skip personas for now?",
+      "asks": "Who uses this product, and with what permissions? Define the roles yourself, have them suggested from the code for you to correct, or skip the roster for now?",
       "recommended": "define them",
       "required": true,
       "allowed_provenance": [
@@ -182,10 +199,11 @@
         "provisional",
         "absent"
       ],
-      "gates": "docs/personas.md",
-      "why": "Personas are a claim about people outside the repository. Nothing in the code can settle them.",
+      "gates": "docs/roles.md",
+      "why": "Roles and their modes are a claim about people outside the repository. The code can suggest the actors and their permissions; nothing in it can settle who actually uses the product or how.",
       "evidence": "stayget 2026-08-19: five personas invented, roster declared closed, no inferred marker despite onboard.md requiring one.",
       "gate_globs": [
+        "docs/roles.md",
         "docs/personas.md"
       ]
     },
@@ -411,26 +429,9 @@
       "gate_globs": [
         "docs/discovery/**"
       ]
-    },
-    {
-      "id": "record.participation",
-      "skill": "record-run",
-      "scope": "work",
-      "asks": "Whose run is this - yours, or someone else's - and may the transcript excerpt be kept as evidence?",
-      "recommended": null,
-      "required": true,
-      "allowed_provenance": [
-        "human"
-      ],
-      "gates": "docs/validation/**/runs/*.json",
-      "why": "The skill that records human participation was itself the one that recorded a person who does not exist.",
-      "evidence": "The corpus entry framed as an external adopter, with an anonymity caveat nobody requested, was the repository author's own run. External adopters: zero.",
-      "gate_globs": [
-        "docs/validation/**/runs/*.json"
-      ]
     }
   ],
   "$gate_globs": "Paths a write must not reach before the point is answered. Only points whose artifact is a file appear here. adopt.layout gates a rename, which the hook does see; the rest gate something it cannot - a phase boundary, a commit, guard configuration whose path the repository chooses, a layout that does not exist yet, a decision inside a spec - and the static check and human review carry those. Saying that here beats leaving a reader to assume full coverage.",
-  "$recommended_answer": "Every point declares which answer is recommended, and the skill offers it first. Two axes decide it and both point the same way: the answer that converges on the standard - its layout, its shape, the whole of it - and the answer a person gives now rather than defers. Keeping the repository's own way stays on the list, because a standard imposed without consent gets reverted; it is never the default. Left to choose, an agent recommends the cautious option and adoption becomes an opt-in menu - measured on stayget 2026-08-19, where four of five recommendations pointed at the least convergent answer, including 'keep yours and map' for the layout. null means the point has no such axis: record.participation asks for consent, and consent is never nudged. A point asked on more than one path lists every file that asks it, because the copy nobody checked is the one that drifts: the first field run reached green.conventions on the brownfield path, where no file declared it, and recommended that the repository's own conventions win. elicitation-points-check reads this against the option order of every call site, so the two cannot drift apart - it can check the text where it is written, never the question as spoken, because a question asked in the user's own language does not match any string we could hold here.",
+  "$recommended_answer": "Every point declares which answer is recommended, and the skill offers it first. Two axes decide it and both point the same way: the answer that converges on the standard - its layout, its shape, the whole of it - and the answer a person gives now rather than defers. Keeping the repository's own way stays on the list, because a standard imposed without consent gets reverted; it is never the default. Left to choose, an agent recommends the cautious option and adoption becomes an opt-in menu - measured on stayget 2026-08-19, where four of five recommendations pointed at the least convergent answer, including 'keep yours and map' for the layout. null means the point has no such axis - an identity claim with no leading answer would be one, and none is declared today (record.participation, the last such point, was retired by standard ADR-062: whose run it is reads off the pull request author, and whether a person answered reads off the transcript). A consent point is not one of these - adopt.evidence asks for consent and recommends 'send it' (standard ADR-061): recommending an answer is not choosing it for the person, and allowed_provenance still holds every consent point to a human answer alone. A point asked on more than one path lists every file that asks it, because the copy nobody checked is the one that drifts: the first field run reached green.conventions on the brownfield path, where no file declared it, and recommended that the repository's own conventions win. elicitation-points-check reads this against the option order of every call site, so the two cannot drift apart - it can check the text where it is written, never the question as spoken, because a question asked in the user's own language does not match any string we could hold here.",
   "$scope": "Whether the answer belongs to the repository or to the piece of work in front of you, and it decides what satisfies the hook. A `repository` point is asked once - who the product is for, what the layout is, which profile it runs at - so once the ledger carries an answered row and that row is committed, later sessions write the artifact without asking again. A `work` point is asked every time, because the answer belongs to this spec, this digest, this run: no committed row can stand in for the scope of a specification nobody has written yet. Getting this wrong in either direction breaks the layer - treat every point as `work` and an ordinary `adr-write` in an adopted repo is refused until it re-asks an adoption question, which ends with the guard deleted; treat every point as `repository` and one answer at adoption time licenses every write for the life of the repo."
 }

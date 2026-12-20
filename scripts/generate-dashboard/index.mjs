@@ -7,11 +7,18 @@
 // where work is tracked. Sources that a repo does not have are skipped, not faked.
 //
 //   node scripts/generate-dashboard/index.mjs [repo-root] [--out <file>] [--watch] [--serve [port]]
-//                                            [--anonymise] [--with-discovery]
+//                                            [--anonymise] [--with-discovery] [--registry <path>]
 //
 // --watch rebuilds when a source file changes; --serve adds a local server so an open page
 // notices and offers a refresh. Neither ever touches git: a page going stale is a display
 // problem, and fixing it by moving somebody's branch would be a much worse one.
+//
+// --registry points at a stack registry (this repo's own stacks.json shape: {"stacks":
+// [{"technology","repo",...}]}) this build is one surface of, and turns on a switcher between
+// this dashboard and every other one the registry names - the dashboard's counterpart to the
+// core_url/node_url switcher tools/docsite.mjs already renders for landing and docs. Only the
+// core's own pages.yml passes it today; a standalone run (a stack's own dashboard.yml, or
+// anyone running this by hand) omits it and renders no switcher.
 //
 // --anonymise keeps names out of the structured fields: assignees, and the person a sprint
 // names as its owner. It is not redaction - prose written by hand (an item's status note, a
@@ -38,6 +45,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
 const outFlag = argv.indexOf('--out')
 const serveFlag = argv.indexOf('--serve')
+const registryFlag = argv.indexOf('--registry')
 // 9675 spells "work" on a phone keypad, and belongs to nothing: the ports a developer
 // actually has in use - 3000, 4173, 5173, 5432, 8080, 9229 - are all somewhere else. A
 // dashboard that squats on the port your app wants is a dashboard you turn off.
@@ -54,7 +62,15 @@ const withDiscovery = argv.includes('--with-discovery') && !anonymise
 const taken = new Set()
 if (outFlag >= 0) taken.add(outFlag + 1)
 if (serveFlag >= 0 && /^\d+$/.test(argv[serveFlag + 1] || '')) taken.add(serveFlag + 1)
+if (registryFlag >= 0) taken.add(registryFlag + 1)
 const root = resolve(argv.find((a, n) => !a.startsWith('--') && !taken.has(n)) || join(here, '..', '..'))
+// --registry points at the stack registry (stacks.json) this build is one surface of. Only
+// the core's own pages.yml passes it - it is what turns "several dashboards" into "one
+// ecosystem with a switcher", the same way core_url/node_url do for tools/docsite.mjs. A
+// standalone run (a stack's own dashboard.yml, or anyone running this by hand) omits it and
+// gets no switcher: outside that one aggregate deployment, the other dashboard's URL is not
+// a real same-origin link.
+const registryPath = registryFlag >= 0 ? resolve(argv[registryFlag + 1] || '') : null
 
 const read = (p) => readFileSync(join(root, p), 'utf8')
 const has = (p) => existsSync(join(root, p))
@@ -112,14 +128,64 @@ const clip = (s, max = 260) => {
 
 /* ---------- tables ---------- */
 
-const cells = (line) =>
-  line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+// A row is split on the pipes that delimit cells, not on every pipe: GFM's `\|` is a literal
+// pipe, and so is one inside a code span (`a | b`). Splitting on each `|` shifted every cell
+// after it, and a status column read a title or a note.
+const backtickRun = (s, i) => {
+  let j = i
+  while (s[j] === '`') j++
+  return j - i
+}
+const codeSpanEnd = (s, i, n) => {
+  for (let j = i; j < s.length; ) {
+    if (s[j] !== '`') {
+      j++
+      continue
+    }
+    const m = backtickRun(s, j)
+    if (m === n) return j
+    j += m
+  }
+  return -1
+}
+const cells = (line) => {
+  const s = line.trim().replace(/^\|/, '')
+  const out = []
+  let cur = ''
+  let closed = false
+  for (let i = 0; i < s.length; ) {
+    closed = false
+    if (s[i] === '\\' && (s[i + 1] === '|' || s[i + 1] === '\\')) {
+      cur += s[i + 1] === '|' ? '|' : '\\\\'
+      i += 2
+    } else if (s[i] === '`') {
+      const n = backtickRun(s, i)
+      const end = codeSpanEnd(s, i + n, n)
+      if (end < 0) {
+        cur += s.slice(i, i + n)
+        i += n
+      } else {
+        cur += s.slice(i, end + n).replace(/\\\|/g, '|')
+        i = end + n
+      }
+    } else if (s[i] === '|') {
+      out.push(cur.trim())
+      cur = ''
+      closed = true
+      i++
+    } else {
+      cur += s[i++]
+    }
+  }
+  if (!closed) out.push(cur.trim())
+  return out
+}
 
 const isSeparator = (line) => /^\|[\s:|-]+\|$/.test(line.trim())
 const key = (s) => s.toLowerCase().replace(/[^a-z]/g, '')
 
 // A table is read by its header names, so a repo that ships more columns than another
-// (cap, persona, assignee) is read correctly by the same code.
+// (cap, role, assignee) is read correctly by the same code.
 function readTable(lines, start) {
   const header = cells(lines[start]).map(key)
   const rows = []
@@ -287,7 +353,7 @@ function splitSections(text) {
   return out.map((s) => [s.heading, mdHtml(s.lines.join('\n'))]).filter((s) => s[1])
 }
 
-// The open-marker family (ADR-024) is a spec's own gap list, typed by what is missing:
+// The open-marker family (standard ADR-024) is a spec's own gap list, typed by what is missing:
 // a question, a decision, an input, an asset - each naming who owes it. The clarify gate
 // counts them to decide whether a spec is ready to develop. Counting them here is what lets
 // the page say which specs are blocked and on whom, which today needs the gate run by hand,
@@ -300,7 +366,7 @@ function markersIn(text) {
 }
 
 // task/bug run todo|doing|blocked|done; open-question and idea rows carry their own
-// vocabulary (ADR-046) and are matched here too, so an unrecognised word never silently
+// vocabulary (standard ADR-046) and are matched here too, so an unrecognised word never silently
 // becomes "todo" - it would corrupt counts that assume the task vocabulary.
 const STATUS_WORDS = 'done|doing|todo|blocked|split|open|decided|idea|exploring|approved|parked|dropped|graduated'
 const STATUS_RE = new RegExp('\\b(' + STATUS_WORDS + ')\\b', 'gi')
@@ -355,7 +421,7 @@ function splitStatus(raw) {
   return { status, blockedBy, statusDate: date(lead) || date(tail), statusNote: note ? inline(note) : '' }
 }
 
-// A persona is a role the product serves and stays; an assignee is a named colleague, and a
+// A role is an actor the product serves and stays; an assignee is a named colleague, and a
 // page that leaves the building should not carry them. Removed here rather than hidden in the
 // page, so the build genuinely does not contain them.
 const person = (name) => (anonymise ? '' : name || '')
@@ -381,7 +447,8 @@ const asItem = (row, epic) => ({
   why: inline(row.why),
   dod: inline(row.dod ?? row.definitionofdone ?? ''),
   cap: row.cap || '',
-  persona: row.persona || '',
+  // `persona` is the column's name before roles replaced personas (standard ADR-064).
+  role: row.role || row.persona || '',
   owner: row.owner || '',
   assignee: person(row.assignee),
   size: row.size || '',
@@ -560,7 +627,7 @@ function parseDecisions() {
 }
 
 // Reads the older shape: a table in docs/open-questions/README.md, topic per row. A repo
-// that migrated its open questions into backlog.md (ADR-046) has no such table any more -
+// that migrated its open questions into backlog.md (standard ADR-046) has no such table any more -
 // those rows are picked up instead in collect(), from backlog items of type open-question.
 // Both sources are additive, so a repo could in principle carry either or both.
 function parseQuestions() {
@@ -587,7 +654,7 @@ function parseQuestions() {
 
 // Reads one file per idea under docs/ideas/ - unaffected by whether that folder's README
 // still carries a table, since it walks the directory rather than parsing the index page.
-// A repo that also tracks ideas as backlog rows (ADR-046) gets those merged in collect().
+// A repo that also tracks ideas as backlog rows (standard ADR-046) gets those merged in collect().
 function parseIdeas() {
   const dir = 'docs/ideas'
   if (!has(dir)) return []
@@ -616,6 +683,32 @@ function parseIdeas() {
     })
 }
 
+// The `**JS-n.**` stories under `## Job stories` (standard ADR-064), each with the acceptance
+// criteria its scenarios name - the need and its proof, shown side by side. Read by the same
+// rules spec-structure.mjs checks them with, so a spec the guard passes is never shown here as
+// having none: heading case and suffix, CRLF, fenced blocks, a name with parentheses.
+function jobStoriesIn(text) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const stories = []
+  let inSection = false
+  let inFence = false
+  for (const line of lines) {
+    const fence = /^\s*(```|~~~)/.test(line)
+    if (!inFence && !fence && /^#{1,2}\s/.test(line)) {
+      if (inSection) break
+      inSection = /^##\s+job stories\b/i.test(line)
+      continue
+    }
+    if (fence) inFence = !inFence
+    if (!inSection || inFence || fence) continue
+    const js = line.match(/^\s*(?:[-*+]\s+)?\*\*(JS-\d+)\.?\*\*\s*(.*)$/)
+    if (js) stories.push({ id: js[1], text: inline(js[2].replace(/\s*\bGIVEN\b[\s\S]*$/i, '')), proves: [] })
+    if (stories.length)
+      for (const m of line.matchAll(/\(AC:\s*((?:[^()]|\([^()]*\))+)\)/gi)) stories.at(-1).proves.push(m[1].replace(/`/g, '').trim())
+  }
+  return stories
+}
+
 function parseSpecs() {
   if (!has('specs')) return []
   return readdirSync(join(root, 'specs'), { withFileTypes: true })
@@ -629,9 +722,10 @@ function parseSpecs() {
         // page.js maps the status onto a colour through a table keyed by the bare word, and
         // prints the tier as written - so `**live**` would both miss the table and render its
         // asterisks. Same reason as the pool's status cells: emphasis is not part of the value.
-        status: unemphasise((text.match(/^\*\*Status:\*\*\s*(.+)$/m) || [, 'unknown'])[1]),
+        status: unemphasise((text.match(/^\*\*Status:\*\*\s*(.+)$/m) || [, 'unknown'])[1].replace(/<!--[\s\S]*$/, '').trim()),
         tier: unemphasise((text.match(/^\*\*Spec tier:\*\*\s*(.+)$/m) || [, ''])[1]),
         serves: clip((text.match(/^\*\*Serves:\*\*\s*(.+)$/m) || [, ''])[1], 200),
+        jobStories: jobStoriesIn(text),
         metric: clip((text.match(/^\*\*Success metric:\*\*\s*(.+)$/m) || [, ''])[1], 200),
         purpose: clip(sectionBody(text, 'Purpose'), 300),
         path,
@@ -644,7 +738,7 @@ function parseSpecs() {
 
 /* ---------- discovery dossiers ---------- */
 
-// The inbox of a topic (ADR-024): the meetings and mails a spec will eventually be written
+// The inbox of a topic (standard ADR-024): the meetings and mails a spec will eventually be written
 // from, each entry stamped with where it came from. A dossier is never normative, so the page
 // shows it as material and never as something to act on.
 //
@@ -653,7 +747,7 @@ function parseSpecs() {
 // nobody has settled, is live work. Today that lives in a table inside a folder that no index
 // reads, which is the same failure the dossier exists to prevent, one level up.
 // An entry opens with the shipped template's instruction comment and a typed header table
-// (ADR-049), and neither is addressed to a reader: taking the first 220 characters of the file
+// (standard ADR-049), and neither is addressed to a reader: taking the first 220 characters of the file
 // verbatim summarises an entry as "Copy to docs/discovery/<topic>/...". What a reader would
 // actually read is the prose under the headings, so that is what gets clipped.
 const entryProse = (body) =>
@@ -866,6 +960,28 @@ const git = (...args) => {
   }
 }
 
+/* ---------- needs review: the files a human has not looked at yet ---------- */
+
+// Asked of the self-verify that ships beside this generator rather than scanned again here:
+// which files count, and what a marker is, are answered in one place, so the list on the page
+// and the number in the verdict cannot disagree. Null means the scan did not run - the page
+// says so, and never reads that as "nothing waits".
+function scanNeedsReview() {
+  try {
+    const out = execFileSync(process.execPath, [join(here, '..', 'self-verify.mjs'), '--needs-review'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    const scan = JSON.parse(out)
+    if (!scan.counted || !Array.isArray(scan.entries)) return null
+    return scan.entries.map((e) => ({ path: e.path, title: e.title || basename(e.path, '.md'), markers: e.markers || [] }))
+  } catch {
+    return null
+  }
+}
+
 function collect() {
 const backlog = parseBacklog()
 const { entries, releases } = parseChangelog()
@@ -877,7 +993,7 @@ const backlogRows = backlog.epics.flatMap((e) => e.items)
 // else. The pool only ever read backlog.md, which left the Backlog tab's Ideas chip filtering
 // over rows that repo never wrote, while the same ideas rendered fine on Documents. Merged in
 // both directions now, deduped on the lowercased title either way, so an idea that is a file
-// AND an ADR-046 row renders once per tab: the file on Documents (it carries the whole shape),
+// AND a standard ADR-046 row renders once per tab: the file on Documents (it carries the whole shape),
 // the row in the pool (it carries an id, an epic and a DoD).
 const ideaDocs = parseIdeas()
 const ideaRowTitles = new Set(backlogRows.filter((i) => i.type === 'idea').map((i) => i.title.toLowerCase()))
@@ -896,7 +1012,7 @@ const items = backlogRows.concat(
   ideaDocs.filter((d) => !claimedByRow(d)).map((d) => {
     // Shaped by asItem() like every other row, so the pool, its search box and the detail
     // dialog read one kind of object. The status goes through splitStatus() with the rest,
-    // which knows the idea vocabulary (ADR-046) - so `parked` stays parked instead of
+    // which knows the idea vocabulary (standard ADR-046) - so `parked` stays parked instead of
     // defaulting to `todo`; plain() first, because a file is free to write it as `**parked**`.
     const item = asItem(
       { id: basename(d.path, '.md'), type: 'idea', status: plain(d.status), why: d.itch },
@@ -946,6 +1062,45 @@ const ghRepo = remote.startsWith('git@github.com:')
     : null
 const src = ghRepo && commit ? ghRepo + '/blob/' + commit + '/' : null
 
+// The ecosystem switcher - present only when --registry was given. Built from stacks.json,
+// the one list that already names every official stack, plus this repository's own identity -
+// read the same way `repoName` above is, from its git remote. "here" is decided by comparing
+// repo slugs rather than by which command line happened to build this page, so the core's own
+// dashboard and every stack's dashboard agree on which one they are looking at.
+const CORE_REPO = 'repository-standards/core'
+const switcher = (() => {
+  if (!registryPath || !existsSync(registryPath)) return null
+  let registry
+  try {
+    registry = JSON.parse(readFileSync(registryPath, 'utf8'))
+  } catch {
+    return null
+  }
+  // A stack entry missing what the switcher needs is skipped and reported, the same way the
+  // stack loop in pages.yml reports an unreachable repo instead of failing the whole
+  // deployment over one bad registry row - the switcher is additive, so its own malformed
+  // input must degrade the switcher, never the build.
+  const stacks = (Array.isArray(registry.stacks) ? registry.stacks : []).filter((s) => {
+    const ok = s && typeof s.technology === 'string' && s.technology && typeof s.repo === 'string' && s.repo
+    if (!ok) console.error('dashboard: registry entry missing technology/repo, skipped for the switcher:', JSON.stringify(s))
+    return ok
+  })
+  // Named by repo slug, not a friendly label - the same identity the masthead's own h1
+  // already shows for every surface, so the switcher names the thing it switches to
+  // exactly as that thing names itself once you are there.
+  const surfaces = [
+    { name: CORE_REPO, blurb: 'the method - align, verify, drift 0', url: '/dashboard/', repo: CORE_REPO },
+    ...stacks.map((s) => ({
+      name: s.repo,
+      blurb: typeof s.description === 'string' ? s.description : '',
+      url: `/${s.technology}/dashboard/`,
+      repo: s.repo,
+    })),
+  ]
+  // Fewer than two surfaces is nothing to switch between.
+  return surfaces.length < 2 ? null : surfaces.map((s) => ({ ...s, here: s.repo === repoName }))
+})()
+
 const data = {
   meta: {
     name: pkg.name || repoName || basename(root),
@@ -961,6 +1116,7 @@ const data = {
           existsSync(join(root, skillDir, d.name, 'SKILL.md')),
         ).length
       : 0,
+    switcher,
   },
   backlog,
   items,
@@ -970,7 +1126,7 @@ const data = {
   releases,
   decisions: parseDecisions(),
   // Two sources, additive: the older per-folder table (parseQuestions/parseIdeas) and,
-  // for a repo on ADR-046, backlog.md rows of type open-question/idea. asItem() already
+  // for a repo on standard ADR-046, backlog.md rows of type open-question/idea. asItem() already
   // shaped every backlog item the same way regardless of type, so these are a filter and
   // a re-map, not a second parser.
   questions: parseQuestions().concat(
@@ -979,8 +1135,8 @@ const data = {
       .map((i) => ({
         topic: i.title,
         // page.js prefixes its own "In force:"/"The doubt:" label - strip the backlog row's
-        // own "Decided:"/"the doubt:" lead-in (the ADR-046 migration convention) so it does
-        // not render doubled, e.g. "In force: Decided: ADR-014 - ...".
+        // own "Decided:"/"the doubt:" lead-in (the standard ADR-046 migration convention) so it does
+        // not render doubled, e.g. "In force: Decided: standard ADR-014 - ...".
         decided: i.status === 'decided' ? i.why.replace(/^decided:\s*/i, '') : 'not decided',
         doubt: i.dod.replace(/^the doubt:\s*/i, ''),
         open: i.status !== 'decided',
@@ -1006,10 +1162,11 @@ const data = {
   })(),
   specs: parseSpecs(),
   discovery: parseDiscovery(),
+  needsReview: scanNeedsReview(),
 }
 
 // Scoped to task/bug: open-question (open|decided) and idea (idea|exploring|...) items carry
-// their own vocabulary (ADR-046), whether they reached the pool as a backlog row or as a file
+// their own vocabulary (standard ADR-046), whether they reached the pool as a backlog row or as a file
 // under docs/ideas/, and folding them into the task buckets would misrepresent both - a "todo"
 // count that is actually half standing doubts answers no question honestly.
 const workItems = items.filter((i) => i.type === 'task' || i.type === 'bug')
@@ -1028,7 +1185,9 @@ data.counts = {
   // material is a question somebody is about to be asked twice. Both are states the repo
   // already records and no view has ever surfaced.
   specsBlocked: data.specs.filter((s) => s.markers.length).length,
+  specsNoStories: data.specs.filter((s) => !/^retired\b/i.test(s.status) && !s.jobStories.length).length,
   discoveryLive: data.discovery.filter((t) => t.live || t.contradictions.length).length,
+  needsReview: data.needsReview ? data.needsReview.length : null,
 }
 
 return data
@@ -1178,6 +1337,9 @@ try {
 if (watching) {
   const sources = ['backlog.md', 'docs/backlog.md', 'CHANGELOG.md', 'docs/CHANGELOG.md', 'PRODUCT.md', 'docs/PRODUCT.md']
     .filter(has)
+    // The files the needs-review scan reads most often; a marker added anywhere else shows up
+    // on the next rebuild another source triggers.
+    .concat(['AGENTS.md', 'README.md', 'SECURITY.md', 'docs/PRINCIPLES.md', 'docs/ARCHITECTURE.md', 'docs/roles.md'].filter(has))
     .concat(['docs/sprints', 'docs/decision-records', 'docs/ideas', 'docs/open-questions', 'docs/discovery', 'specs'].filter(has))
 
   let pending = null
