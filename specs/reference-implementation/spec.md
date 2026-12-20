@@ -11,11 +11,24 @@ that "it works" is a result rather than a claim.
      Restating them here would create a second source of truth that rots against the first.
      What this spec owns is why the tree exists and what it must keep proving. -->
 
+> [NEEDS REVIEW] heartbeat rule, job stories and acceptance criteria drafted by the agent on 2026-12-20, at the owner's request. Backlog: SELF-10.
+
 ## Purpose
 
 Turn the picks from an argument into a running thing, so that every claim in
 [stack-decisions](../stack-decisions/spec.md) has a working demonstration a reader can boot
 rather than a description they must believe.
+
+## Job stories
+
+- **JS-1.** When I start a repository from this tree, I want proof that it still boots, so I can
+  build on it without testing the picks myself.
+  - GIVEN a change or the weekly schedule WHEN the boot workflow runs THEN the marquee journey
+    passes against real dependencies. (AC: Boots on every run)
+- **JS-2.** When the weekly run goes red, I want to know how long I have and what it costs, so I
+  can fix it before the claim is false.
+  - GIVEN a heartbeat red for more than 14 days WHEN the maintainer acts THEN the claim comes
+    down and the core is asked to delist the stack. (AC: Red heartbeat)
 
 ## Scope
 
@@ -53,6 +66,14 @@ stack, and the marquee journey end to end.
 
 - The marquee journey passes on every change and on the weekly schedule. A red heartbeat is a
   claim this repository can no longer make, not a flaky test to re-run.
+- The `Stack maintainer` acts on a red heartbeat, and has 14 days from the first failed
+  scheduled run - long enough to see the next weekly run. A scheduled run that did not happen
+  counts as failed: GitHub switches off schedules in a quiet repository, and it had switched
+  this one off by 2026-12-20 without turning anything red.
+- A heartbeat still red after 14 days costs the claim. The maintainer removes "boot-verified"
+  from the pages that say it and opens an issue in the core asking for this stack to be
+  delisted. Delisting itself is the core's decision, because the registry is the core's file.
+  Both are undone by the first green scheduled run.
 - A pick that changes in [`DECISIONS.md`](../../DECISIONS.md) changes here in the same change,
   or the two disagree and the argument stops being evidence.
 - The supply-chain policy is exercised rather than declared - the run checks that the cooldown
@@ -64,11 +85,18 @@ stack, and the marquee journey end to end.
 - The tree stays small enough that a framework major is a contained change. Growth that makes
   the reference implementation expensive to keep green is the failure mode, not a milestone.
 
+## Acceptance criteria
+
+- **Boots on every run** - Given the starter as committed, when `starter-boot.yml` runs on a
+  change or on its schedule, then sign-up through to the dashboard passes end to end.
+- **Red heartbeat** - Given a scheduled run that failed or did not happen, when 14 days pass
+  without a green scheduled run, then no page here says "boot-verified" and an issue in the core
+  asks for delisting.
+
 ## Open questions
 
-- What the repository does when the heartbeat is red for a sustained period. The core's stack
-  policy names delisting as the consequence, but the threshold and who acts on it are not
-  written down anywhere in this repository.
+- Nothing alerts anyone when the scheduled run stops happening. A failed run sends GitHub's own
+  notification; a missing one is only noticed by looking at the workflow's page.
 
 ## Not doing
 

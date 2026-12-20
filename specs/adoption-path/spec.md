@@ -11,12 +11,25 @@ red between entries.
      to assert - the same instruction is correct on one repository and wrong on the next. What
      can be asserted is the ordering property, and that is stated under Behaviour. -->
 
+> [NEEDS REVIEW] resting-state rule, job stories and acceptance criteria drafted by the agent on 2026-12-20, at the owner's request. Backlog: SELF-10.
+
 ## Purpose
 
 Carry a repository that already exists, and already made different picks, to this stack -
 without a big-bang rewrite and without leaving the build broken between steps. This is the
 half most standards skip, and skipping it is why most standards describe a destination
 nobody reaches.
+
+## Job stories
+
+- **JS-1.** When I take some of these picks and decline the rest, I want the adoption to count
+  as finished, so I can stop without chasing a percentage.
+  - GIVEN a declined required entry WHEN its exception and reason are recorded THEN the
+    verifier stops counting it as drift. (AC: Declined entry)
+- **JS-2.** When I move an existing repository over, I want each step to land on its own, so I
+  can stop partway with a working build.
+  - GIVEN a repository with other picks WHEN one entry lands THEN its build passes before the
+    next entry starts. (AC: Green between entries)
 
 ## Scope
 
@@ -60,13 +73,24 @@ brownfield, and what happens after each.
 - An entry the repository is part-way to is recorded as an exception naming the step, and the
   note says when the exception comes out. A migration with two steps has a state between them,
   and that state is the exception rather than a silent absence.
+- A partial adoption is finished when drift is 0. Each required entry the repository declined
+  is an exception with its reason; a declined optional entry needs nothing. Such an exception
+  names no next step, which is what tells it from the part-way one above.
+- The adoption percentage stays below 100 in a finished partial adoption, because an excepted
+  entry still counts in the total. It says how much was taken and is never a target.
+
+## Acceptance criteria
+
+- **Declined entry** - Given an adopting repository without a required file of this stack, when
+  its `stack.manifest.json` carries an exception with a reason for that file, then
+  `self-verify` reports it as excepted and not as drift, and still counts it in the percentage.
+- **Green between entries** - Given an adoption in progress, when an entry lands, then the
+  repository's own build passes before the next entry starts, or the entry's note names what it
+  has to land with.
 
 ## Open questions
 
-- Whether a partial adoption - a repository that takes four entries and declines the rest -
-  has a recorded resting state, or whether it reads as an unfinished adoption forever. The
-  drift number counts what was taken, but nothing here says a low number can be a finished
-  answer.
+None open.
 
 ## Not doing
 

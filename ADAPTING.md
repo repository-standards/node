@@ -47,6 +47,11 @@ a declared key). A guard script itself cannot be excepted by presence - that wou
 the check rather than waive it; a `kind: "content"` exception on a guard is allowed, since
 the guard still runs and must pass.
 
+**When you are done:** taking four entries and declining the rest is a finished adoption. Record
+an exception with a reason for every required entry you declined, and stop when `self-verify`
+reports drift 0. The percentage next to it stays below 100 - it says how much you took, and
+nothing asks you to raise it.
+
 **Where your copy came from:** when the run finishes, write this repository's commit SHA
 into your `stack.manifest.json` as `provenanceCommit`. `version` says which release you took;
 the commit says which tree, and that is what the next update diffs against. Without it the

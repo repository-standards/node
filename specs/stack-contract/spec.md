@@ -6,11 +6,24 @@
 same total as the core's, with no second compliance story to run.
 **Status:** in-refinement
 
+> [NEEDS REVIEW] job stories drafted, scope and acceptance criteria checked by the agent on 2026-12-20, at the owner's request. Backlog: SELF-10.
+
 ## Purpose
 
 Publish this stack in the one machine-readable form the core's align and verify machinery
 already reads, so that adopting a technology layer costs no new engine, no new vocabulary and
 no second drift number.
+
+## Job stories
+
+- **JS-1.** When I verify a repository that took this stack, I want one drift number over both
+  layers, so I can report its state without adding up two results.
+  - GIVEN both manifests are present WHEN the verifier runs THEN it reports one number and names
+    the technology layer. (AC: One drift number)
+- **JS-2.** When I change an entry here, I want the next update to find it in every adopter, so I
+  can correct a pick after it was copied.
+  - GIVEN a recorded `provenanceCommit` WHEN the layer is updated THEN every changed entry is
+    listed. (AC: Update from the recorded commit)
 
 ## Scope
 
@@ -94,17 +107,18 @@ behind the one-drift-number promise in Success metric above.
 
 ## Acceptance criteria
 
-- Given an adopting repository carrying both manifests, when the verifier runs, then it
-  reports one drift number covering both layers and names the technology layer explicitly.
-- Given a repository that merged `pnpm-workspace.yaml` but dropped the supply-chain policy
+- **One drift number** - Given an adopting repository carrying both manifests, when the
+  verifier runs, then it reports one drift number covering both layers and names the
+  technology layer explicitly.
+- **Policy block kept** - Given a repository that merged `pnpm-workspace.yaml` but dropped the supply-chain policy
   block, when the verifier runs, then the entry fails on its `requiredKeys` rather than
   passing on the file's existence.
-- Given a manifest exception targeting a guard, when the verifier runs, then the exception is
+- **Guard exception refused** - Given a manifest exception targeting a guard, when the verifier runs, then the exception is
   rejected as drift rather than silently honoured.
-- Given an adopting repository whose copy of this manifest records a `provenanceCommit`, when
+- **Update from the recorded commit** - Given an adopting repository whose copy of this manifest records a `provenanceCommit`, when
   the next update of this layer runs, then the delta is computed from that commit and every
   entry is enumerated, rather than from the version string with the `merge` entries unlisted.
-- Given a workspace that configures the test tiers in each package and carries no root
+- **Tiers per package** - Given a workspace that configures the test tiers in each package and carries no root
   `vitest.config.ts`, when the verifier runs, then that entry is reported as an unmet optional
   rather than as drift, and the repository records no exception for it.
 
@@ -121,5 +135,4 @@ behind the one-drift-number promise in Success metric above.
   instead (this tree with `starter/` unpacked at the root, then `pnpm install
   --frozen-lockfile`): the guard ran and passed. Still open: whether that permanent `NOT RUN`
   line belongs in this repository's verdict, given that the boot workflow is meant to run the
-  same `pnpm check:all` against `starter/` on every change - and on 2026-12-20 that workflow
-  was disabled by GitHub for inactivity, so nothing was running it.
+  same `pnpm check:all` against `starter/` on every change.
