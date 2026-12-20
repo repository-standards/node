@@ -42,6 +42,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
+  // `next dev` otherwise writes its own AGENTS.md into this app on every run. The repo's
+  // agent instructions live at the root, and upgrades arrive through Renovate.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // @starter/auth ships TypeScript source (monorepo-internal package) - Next transpiles it.
   transpilePackages: ["@starter/auth"],
   // This app is the workspace member of a monorepo - anchor Turbopack at the repo root
