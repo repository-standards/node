@@ -22,16 +22,17 @@ repository declining a pick does so knowingly.
 ## Scope
 
 The picks in [`DECISIONS.md`](../../DECISIONS.md), grouped as the ground floor (package
-manager, task runner, lint/format, TypeScript, supply chain), the application (Next.js,
-Fastify, the app shell, env config, request validation, logging), proving it works (testing
-tiers, CI, dependency updates), and what is deliberately left open (datastore, containers,
-monorepo layout).
+manager, task runner, lint/format, TypeScript, supply chain, monorepo layout), the
+application (Next.js, Fastify, the app shell, env config, request validation, logging),
+proving it works (testing tiers, CI, dependency updates), and what is deliberately left open
+(datastore, containers).
 
-The document holds **17 numbered sections** and its summary table holds **18 rows**, and the
-two are not the same set: section 10 covers three table rows at once (proxy, auth, styling),
-and section 17 (monorepo layout) has no row at all. Neither count is wrong, which is exactly
-why an unqualified "N picks" anywhere in this repository is a claim that cannot be checked -
-see the backlog.
+The document holds **17 numbered sections** and its summary table holds **19 rows**, and the
+two cover the same set: the table's `#` column names the section that argues each row, every
+section is named by at least one row, and section 10 is named by three (proxy, auth,
+styling). Both counts, and the agreement between them, are checked facts in
+[`docs/facts.json`](../../docs/facts.json) rather than prose, so a section added without a
+row, or a restated count that drifts, fails `facts-check`.
 
 Each pick carries three things and is incomplete without them: the choice, what it was chosen
 against, and the escape hatch - the condition that would make a reader right to deviate.

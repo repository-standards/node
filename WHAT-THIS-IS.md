@@ -25,7 +25,7 @@ release that has to wait for this one.
 
 | | |
 |---|---|
-| **The decisions** | Eighteen picks, grouped by area, each naming what it was chosen against and what would make you right to deviate. The escape hatch is part of the pick, not an afterthought - a paved road nobody may leave is a cage. |
+| **The decisions** | 19 picks argued in 17 numbered sections, grouped by area, each naming what it was chosen against and what would make you right to deviate. The escape hatch is part of the pick, not an afterthought - a paved road nobody may leave is a cage. |
 | **A running application** | Next.js and Fastify behind one proxy, sign-up through to a dashboard, three test tiers, real dependencies in Docker rather than mocks. The weekly boot is what makes "it works" a result instead of a claim. |
 | **A path for a repository that exists** | Per entry, from what you have to what this ships, in an order that keeps the build green. Most standards describe the destination and leave the journey to you. |
 

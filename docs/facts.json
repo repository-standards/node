@@ -1,0 +1,29 @@
+[
+  {
+    "id": "pick-rows",
+    "what": "how many picks the summary table in DECISIONS.md lists - one row per axis",
+    "home": { "countMatches": { "file": "DECISIONS.md", "pattern": "^\\| \\d+ \\| " } },
+    "claims": [
+      { "file": "WHAT-THIS-IS.md", "pattern": "\\*\\*The decisions\\*\\* \\| (\\d+) picks" },
+      { "file": "specs/stack-decisions/spec.md", "pattern": "its summary table holds \\*\\*(\\d+) rows\\*\\*" }
+    ]
+  },
+  {
+    "id": "numbered-sections",
+    "what": "how many numbered sections DECISIONS.md argues the picks in",
+    "home": { "countMatches": { "file": "DECISIONS.md", "pattern": "^## \\d+\\. " } },
+    "claims": [
+      { "file": "WHAT-THIS-IS.md", "pattern": "argued in (\\d+) numbered sections" },
+      { "file": "specs/stack-decisions/spec.md", "pattern": "The document holds \\*\\*(\\d+) numbered sections\\*\\*" }
+    ]
+  },
+  {
+    "id": "sections-the-table-covers",
+    "what": "how many distinct sections the summary table's # column points at - it must equal numbered-sections, so a section left with no row, or a row pointing at a section that does not exist, fails this check whatever the prose says",
+    "home": { "countMatches": { "file": "DECISIONS.md", "pattern": "^\\| (\\d+) \\| (?![\\s\\S]*^\\| \\1 \\| )" } },
+    "claims": [
+      { "file": "WHAT-THIS-IS.md", "pattern": "argued in (\\d+) numbered sections" },
+      { "file": "specs/stack-decisions/spec.md", "pattern": "The document holds \\*\\*(\\d+) numbered sections\\*\\*" }
+    ]
+  }
+]
