@@ -9,54 +9,57 @@ not a cage.
 
 ## The picks, by area
 
-Read the area you are arguing about. Each row names what the pick was chosen against;
-the sections below carry the reasoning, one per axis.
+Read the area you are arguing about. Each row is one axis with its pick and its escape
+hatch; `#` is the numbered section below that argues it, including what it was chosen
+against. Section 10 argues three rows at once (proxy, auth, styling), so the table has
+more rows than there are sections, and every section has at least one row.
 
 ### The ground floor
 
 Chosen once, and every other pick assumes them.
 
-| Axis | Pick | Escape hatch |
-|---|---|---|
-| Package manager | pnpm, Node 24 pinned | - |
-| Task runner | Turborepo | Nx at 10+ packages / enforced boundaries |
-| Lint + format | Biome (+ Prettier for SCSS only) | minimal ESLint for a plugin Biome lacks |
-| TypeScript | strict base + `noUncheckedIndexedAccess` + `noImplicitOverride` | leaf tsconfig per app |
-| Supply chain | 7-day `minimumReleaseAge` + `allowBuilds` | scoped exclude for critical security bumps |
+| # | Axis | Pick | Escape hatch |
+|---|---|---|---|
+| 1 | Package manager | pnpm, Node 24 pinned | - |
+| 2 | Task runner | Turborepo | Nx at 10+ packages / enforced boundaries |
+| 3 | Lint + format | Biome (+ Prettier for SCSS only) | minimal ESLint for a plugin Biome lacks |
+| 4 | TypeScript | strict base + `noUncheckedIndexedAccess` + `noImplicitOverride` | leaf tsconfig per app |
+| 8 | Supply chain | 7-day `minimumReleaseAge` + `allowBuilds` | scoped exclude for critical security bumps |
+| 17 | Monorepo layout | `apps/` for every deployable, `packages/` for everything else | rename either root - `libs/` in a repo already on Nx |
 
 ### The application
 
 What the running thing is made of.
 
-| Axis | Pick | Escape hatch |
-|---|---|---|
-| Next.js | App Router, standalone, typed config + security headers | - |
-| Fastify DI | native plugins, no container | `@fastify/awilix` when the graph outgrows wiring |
-| Proxy | Next `proxy.ts` (Node runtime) + rewrites -> Fastify | - |
-| Auth | Better Auth (product) / `openid-client` module (enterprise SSO) | - |
-| Styling | CSS Modules + SCSS, DTCG three-tier tokens | Tailwind, superseded locally per ADR-004 |
-| Env config | Zod-validated schema at boot | - |
-| Request validation | Zod at the Fastify boundary via type provider | `@fastify/type-provider-typebox` for OpenAPI needs |
-| Logging | pino, JSON lines to stdout, redacted at the edge | structured console in edge/serverless contexts |
+| # | Axis | Pick | Escape hatch |
+|---|---|---|---|
+| 7 | Next.js | App Router, standalone, typed config + security headers | - |
+| 5 | Fastify DI | native plugins, no container | `@fastify/awilix` when the graph outgrows wiring |
+| 10 | Proxy | Next `proxy.ts` (Node runtime) + rewrites -> Fastify | - |
+| 10 | Auth | Better Auth (product) / `openid-client` module (enterprise SSO) | - |
+| 10 | Styling | CSS Modules + SCSS, DTCG three-tier tokens | Tailwind, superseded locally per ADR-004 |
+| 6 | Env config | Zod-validated schema at boot | - |
+| 14 | Request validation | Zod at the Fastify boundary via type provider | `@fastify/type-provider-typebox` for OpenAPI needs |
+| 13 | Logging | pino, JSON lines to stdout, redacted at the edge | structured console in edge/serverless contexts |
 
 ### Proving it works
 
 How a change is shown to be safe before it lands.
 
-| Axis | Pick | Escape hatch |
-|---|---|---|
-| Testing | Vitest + Playwright, tiered; Lighthouse as a local perf budget (committed baseline + history, no CI gate) | - |
-| CI | least-privilege permissions + pnpm cache + frozen lockfile | another CI vendor / self-hosted runners, same shape |
-| Dependency updates | Renovate, pin-everything, 7-day cooldown, grouped minor/patch | Dependabot when the org already lives in it |
+| # | Axis | Pick | Escape hatch |
+|---|---|---|---|
+| 9 | Testing | Vitest + Playwright, tiered; Lighthouse as a local perf budget (committed baseline + history, no CI gate) | - |
+| 11 | CI | least-privilege permissions + pnpm cache + frozen lockfile | another CI vendor / self-hosted runners, same shape |
+| 12 | Dependency updates | Renovate, pin-everything, 7-day cooldown, grouped minor/patch | Dependabot when the org already lives in it |
 
 ### Left to you, deliberately
 
 Decided per repository, because centrally there is no right answer.
 
-| Axis | Pick | Escape hatch |
-|---|---|---|
-| Datastore + query layer | per-repo ADR (Postgres default; Drizzle/Kysely/Prisma fork) | - |
-| Containers + deploy | container-ready shape ships; Dockerfile + target per-repo ADR | - |
+| # | Axis | Pick | Escape hatch |
+|---|---|---|---|
+| 15 | Datastore + query layer | per-repo ADR (Postgres default; Drizzle/Kysely/Prisma fork) | - |
+| 16 | Containers + deploy | container-ready shape ships; Dockerfile + target per-repo ADR | - |
 
 ## 1. Package manager - pnpm
 
