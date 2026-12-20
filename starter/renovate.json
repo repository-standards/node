@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Dependency updates as reviewed diffs (DECISIONS.md #12). Everything stays exact-pinned; nothing lands before the same 7-day cooldown the install-time policy enforces."
+    "Dependency updates as reviewed diffs (DECISIONS.md #12). Everything stays exact-pinned; nothing lands before the same 7-day cooldown the install-time policy enforces.",
+    "`.standards-version` is tracked like any other dependency: a newer tag of repository-standards/core arrives as its own PR, never grouped with package updates, because merging it alone leaves self-verify red on purpose - the PR is the reminder to run update-to-latest, and the same PR carries the delta. Tags, not releases: the core tags every version and publishes no GitHub releases, so a github-releases datasource finds nothing."
   ],
   "extends": [
     "config:recommended"
@@ -11,6 +12,20 @@
   "labels": [
     "deps"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.standards-version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "repository-standards/core",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": [
@@ -18,6 +33,15 @@
         "patch"
       ],
       "groupName": "non-major updates"
+    },
+    {
+      "matchDepNames": [
+        "repository-standards/core"
+      ],
+      "groupName": "repository standards",
+      "addLabels": [
+        "standards"
+      ]
     }
   ]
 }

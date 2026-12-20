@@ -262,6 +262,16 @@ reference copy.
 pinning axis (#8 and the core standard's exact-pin rule) makes an update *chore*
 mandatory, Renovate makes it happen as reviewed diffs.
 
+**The standard's own version rides the same channel.** A regex custom manager reads
+`.standards-version` and proposes a newer tag of `repository-standards/core` as its own
+PR, never inside the grouped minor/patch one: merging that bump alone leaves self-verify
+red on purpose, so it is the reminder to run `update-to-latest`, and the same PR carries the
+delta. It reads **tags** rather than releases (`github-tags`), because the core tags every
+version and publishes no GitHub releases - the `github-releases` spelling in the core's
+self-verify page finds nothing. Measured 2026-12-20 with a Renovate dry run against a
+`.standards-version` of `1.0.6`: `github-tags` proposed `1.0.26` and held `1.0.27`, tagged
+that day, back for the cooldown; `github-releases` proposed nothing.
+
 **Escape hatch:** Dependabot when the org already lives in it - keep the cooldown and
 the pin strategy either way.
 
