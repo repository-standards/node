@@ -23,17 +23,27 @@ deny() {
 # read the command has not checked it, so it denies instead.
 command -v jq >/dev/null 2>&1 || deny "Blocked by repository policy: the agent guards cannot run because 'jq' is not installed, and a guard that cannot read the command has not checked it. Install jq (macOS: brew install jq; Debian/Ubuntu: apt-get install jq - see https://github.com/repository-standards/core/blob/main/docs/method/prerequisites.md) and retry."
 
+# Exit status carries a parse failure the way stdout cannot: a malformed or truncated payload
+# and a well-formed call with no command both print nothing, and only jq's own exit code tells
+# them apart (0 either way jq actually produced a result, nonzero on a parse error). Callers
+# check it before trusting an empty CMD as "nothing to look at" rather than "could not look".
+# jq's own parse error goes to stderr and stays there - the caller's denial message names the
+# failure in the guard's own words, and a guard invoked outside guards.sh's own stderr
+# redirection should not leak jq's diagnostics as if they were part of its verdict.
 read_command() {
-  jq -r '.tool_input.command // ""'
+  jq -r '.tool_input.command // ""' 2>/dev/null
 }
 
-# Splits a command line into segments on ; && || | and newlines.
+# Splits a command line into segments on ; && || | & and newlines.
 #
 # Every guard evaluates segments independently. Judging the whole string lets one harmless segment
 # vouch for a dangerous one - `psql -h localhost -c 'select 1' && psql -h prod -c 'DROP TABLE x'`
 # reads as local because `localhost` appears somewhere in it.
+#
+# A lone `&` runs both sides just as `&&` does, so it separates; the `&` of a redirection
+# (`2>&1`, `&>log`) does not.
 split_segments() {
-  printf '%s' "$1" | sed -E 's/(\|\||&&|[;|])/\n/g'
+  printf '%s' "$1" | sed -E 's/(\|\||&&|[;|])/\n/g; s/(^|[^<>])&([^>]|$)/\1\n\2/g'
 }
 
 # The same split, except a metacharacter inside quotes is text rather than a separator.
@@ -61,6 +71,7 @@ split_segments_quoted() {
           if (c == ";") { printf "\n"; continue }
           if (c == "|") { printf "\n"; if (substr($0, i + 1, 1) == "|") i++; continue }
           if (c == "&" && substr($0, i + 1, 1) == "&") { printf "\n"; i++; continue }
+          if (c == "&" && substr($0, i + 1, 1) != ">" && (i == 1 || substr($0, i - 1, 1) !~ /[<>]/)) { printf "\n"; continue }
         }
         printf "%s", c
       }
@@ -88,3 +99,48 @@ segment_is_search() { # segment_is_search <segment>
 
 # Matches only when the host ends at the match, so localhost.evil.example.com is not loopback.
 LOCAL_HOST_RE='(localhost|127\.0\.0\.1|\[::1\]|::1)([:/[:space:]"'"'"']|$)'
+
+# True when the host a value names is not this machine. A path is a unix-socket directory, which
+# cannot be anywhere else; quotes come off first because `-h "localhost"` is ordinary and the
+# loopback pattern is anchored where the quote would sit.
+host_is_remote() { # host_is_remote <host>
+  local host
+  host="$(printf '%s' "$1" | sed -E 's/^["'"'"']+//; s/["'"'"']+$//')"
+  [ -n "${host}" ] || return 1
+  case "${host}" in /*) return 1 ;; esac
+  ! printf '%s' "${host}" | grep -qiE "^${LOCAL_HOST_RE}"
+}
+
+# The value of the last inline assignment to NAME in the text, quotes stripped; empty when none.
+inline_value() { # inline_value <NAME> <text>
+  printf '%s\n' "$2" \
+    | grep -oE "(^|[[:space:]\"'])$1=[^[:space:]]*" \
+    | tail -1 \
+    | sed -E "s/^[[:space:]\"']*$1=//; s/^[\"']//; s/[\"']$//"
+}
+
+# A segment that is nothing but assignments, exported or bare, and so runs no command of its own.
+ASSIGNMENT_ONLY_RE='^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]*)+$'
+
+# What NAME is worth to the segments after this one: the value this segment assigns when it
+# carries forward, otherwise <previous> unchanged.
+#
+# Only a segment that is nothing but assignments outlives itself. `export PGHOST=prod; psql ...`
+# reaches the client two segments on, and an exported value carries whatever it names. A bare
+# `PGHOST=prod` might reach it too (`set -a`, an export further on), so it carries when it names
+# something <unsafe_fn> refuses - and does not when it names a local host, because a value nobody
+# exported is no evidence about what a later command will read. An inline prefix on some other
+# command (`PGHOST=prod psql -c 'select 1'; psql ...`) reaches that command alone, and a search
+# pattern that spells an assignment reaches nothing; neither has this segment's shape, so neither
+# carries. Never the whole command: that is how a harmless first segment vouches for the rest.
+carried_value() { # carried_value <NAME> <segment> <previous> <unsafe_fn>
+  local value
+  printf '%s' "$2" | grep -qE "${ASSIGNMENT_ONLY_RE}" || { printf '%s' "$3"; return; }
+  value="$(inline_value "$1" "$2")"
+  [ -n "${value}" ] || { printf '%s' "$3"; return; }
+  if printf '%s' "$2" | grep -qE '^[[:space:]]*export[[:space:]]' || "$4" "${value}"; then
+    printf '%s' "${value}"
+  else
+    printf '%s' "$3"
+  fi
+}

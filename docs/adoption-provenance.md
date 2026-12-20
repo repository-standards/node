@@ -27,7 +27,7 @@ specs it wrote years earlier, and its own history says nothing about who was ask
 belong to the repository - who it is for, how its records are kept, which profile it runs at -
 and are asked once. Once such a row says a person answered and the row is **committed**, the
 elicitation guard stops demanding the question again: a later session writing
-`docs/decision-records/` or `docs/personas.md` is working under an answer this repository
+`docs/decision-records/` or `docs/roles.md` is working under an answer this repository
 already gave. The rest belong to a piece of work rather than to the repository - the scope of a
 specification, the materials behind one discovery digest, the participants in one run - and no
 committed row settles those. They are asked every time, and their row records the most recent
@@ -40,29 +40,41 @@ which as `scope`.
 |---|---|---|---|---|---|
 | `adopt.language` | pending | - | - | - | - |
 | `adopt.layout` | pending | - | - | - | - |
-| `adopt.profile` | pending | - | - | - | - |
+| `adopt.profile` | human | Łukasz | 2026-12-20 | `standard.manifest.json` keeps `"profile": "core"` | - |
+| `adopt.stack` | pending | - | - | - | - |
 | `adopt.intent` | human | Łukasz | 2026-09-03 | migrate everything applicable; consumer-shaped stack-manifest entries declined by design, not left unfinished | `SELF-1` |
 | `adopt.evidence` | pending | - | - | - | - |
 | `adopt.continue` | pending | - | - | - | - |
 | `adopt.existing-material` | pending | - | - | - | - |
 | `adopt.records` | pending | - | - | - | - |
-| `adopt.personas` | pending | - | - | - | - |
+| `adopt.personas` | human | Łukasz | 2026-12-20 | `docs/roles.md` - the five roles confirmed, names unchanged | - |
 | `adopt.tracker` | human | Łukasz | 2026-09-03 | `backlog.md` stays the only tracker | - |
 | `adopt.backlog` | provisional | agent | 2026-09-03 | `backlog.md`, no attribution column | `SELF-9` |
 | `adopt.guards` | pending | - | - | - | - |
 | `adopt.commit-plan` | pending | - | - | - | - |
 | `green.product` | pending | - | - | - | - |
 | `green.conventions` | pending | - | - | - | - |
-| `green.stack` | provisional | agent | 2026-09-03 | `stack.manifest.json` unchanged, `"profile": "core"` | `SELF-8` |
+| `green.stack` | human | Łukasz | 2026-12-20 | `stack.manifest.json` unchanged, `"profile": "core"` | - |
 | `spec.scope` | provisional | agent | 2026-09-03 | `specs/stack-contract/spec.md` Scope section carried forward unchanged; this run only added the missing Interface contracts section | `SELF-10` |
 | `spec.acceptance` | provisional | agent | 2026-09-03 | `specs/stack-contract/spec.md` Acceptance criteria carried forward unchanged | `SELF-10` |
 | `spec.unknowns` | pending | - | - | - | - |
 | `discover.materials` | pending | - | - | - | - |
 | `discover.decisions` | pending | - | - | - | - |
-| `record.participation` | pending | - | - | - | - |
 
 <!-- The table is parsed by position, six cells per row. Add columns to the right if you
      need them; do not reorder these. `-` means not applicable, never "I did not fill it in". -->
+
+## Written before the guard
+
+Only for a repository whose history already holds a Gate artifact (`docs/adoption-intake.md`,
+`docs/adoption-assessment.md` or `.standards-version`) committed before the elicitation guard
+landed. `scripts/elicitation-provenance.mjs` fails on that, and history cannot be rewritten to
+fix it, so the one honest way forward is a person reading the artifact after the fact and saying
+so here. A placeholder in any cell is no review. Leave the table empty when nothing reached
+history early - the check needs no row then.
+
+| Artifact | Reviewed by | Date | What the review found |
+|---|---|---|---|
 
 ## Questions this run asked that no point declares
 

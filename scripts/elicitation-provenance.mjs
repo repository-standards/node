@@ -41,6 +41,11 @@
 //      those. Everything else is read: an artifact that never shipped is the adopter's, a
 //      file meant to stay verbatim is compared to its hash, and a fill-from-repo slot counts
 //      as untouched only while it still holds the placeholders it shipped with.
+//   6. The guard itself landed first. Gate 0, Gate 2 and the version pin must not reach a
+//      commit before the elicitation guard does - a fresh adoption that committed one of
+//      them first has no guard covering the run that wrote it, which is exactly the failure
+//      the guard exists to stop. Ancestry, never a date; see the comment above
+//      `guardOrderProblems`.
 //
 // A repo with no ledger at all fails rather than passes. Absence of the record is the
 // state this whole mechanism exists to stop being invisible.
@@ -52,6 +57,7 @@
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { hasMarker, markers } from "./lib/needs-review.mjs";
 
 const arg = (flag, fallback) => {
   const i = process.argv.indexOf(flag);
@@ -224,6 +230,74 @@ function adoptionWrote() {
 
 const WROTE = adoptionWrote();
 
+// Order: the guard must land before any of the three Gate artifacts it exists to protect -
+// Gate 0 (docs/adoption-intake.md), Gate 2 (docs/adoption-assessment.md), the version pin
+// (.standards-version). This is the backstop for what `reached()` above cannot see:
+// LomondGroup/propertycloud #1199 committed docs/adoption-intake.md a commit before the guard
+// ever landed, on a fresh adoption - self-verify was green the whole time, because nothing
+// here compared commit order, only content. A human reading the diff caught it.
+//
+// Detection is ancestry, never a date: the guard's own commit (the same "commit that
+// introduced .claude/elicitation/points.json" adoptionWrote() reads, walked the other way -
+// instead of "was this written after the guard", "did this reach a commit before it").
+//
+// Exempted whenever .standards-version already existed the commit before the guard's own
+// commit: that means this repo had a prior alignment before this guard ever landed here, so
+// old Gate-artifact history predating it is the update-to-latest shape - a repo catching up a
+// guard the standard did not carry when it first aligned - not a fresh run that skipped a
+// step. This is the same class of false positive .standards-version's bare *existence*
+// produces for `reached()` (see the comment above `reached`), avoided the same way: by reading
+// what the tree looked like one commit before the guard landed, never whether the file exists
+// now.
+//
+// Also skipped whenever ROOT is a subdirectory (see the ROOT/SUFFIX comment above
+// `adoptionWrote`) - this repo's own shipped tree, not an adopter's. There, repo-wide commit
+// order is the standard's own feature history: R26 and R27 shipped in `standard/` versions
+// before R28 did, which is this project adding the guard after it already had Gate 0 and
+// Gate 2, not an adoption that skipped a step. Nothing about that history is what this check
+// exists to catch.
+const GATE_ARTIFACTS = ["docs/adoption-intake.md", "docs/adoption-assessment.md", ".standards-version"];
+
+function oldestAdd(path) {
+  const commits = (git("log", "--diff-filter=A", "--follow", "--format=%H", "--", path) ?? "")
+    .trim().split("\n").filter(Boolean);
+  return commits.length ? commits[commits.length - 1] : null;
+}
+
+function isAncestor(older, newer) {
+  if (!older || !newer || older === newer) return false;
+  return spawnSync("git", ["-C", ROOT, "merge-base", "--is-ancestor", older, newer]).status === 0;
+}
+
+function existedBefore(commit, path) {
+  return spawnSync("git", ["-C", ROOT, "show", `${commit}^:${path}`], { encoding: "utf8" }).status === 0;
+}
+
+// null = no work tree, or a subdirectory ROOT (this repo's own shipped tree, not an
+// adopter's) - back off exactly like adoptionWrote() does. [] = checked, nothing wrong.
+function guardOrderProblems() {
+  if (!WROTE || ROOT !== ".") return null;
+  const guardCommit = oldestAdd(LAYER_MARKER);
+  if (!guardCommit) return { commit: null, problems: [] }; // guard not committed yet - nothing to order against
+  if (existedBefore(guardCommit, ".standards-version")) return { commit: guardCommit, problems: [], exempt: true };
+  const problems = [];
+  for (const gate of GATE_ARTIFACTS) {
+    const commit = oldestAdd(gate);
+    if (commit && isAncestor(commit, guardCommit)) {
+      problems.push({
+        gate,
+        message:
+          `${at(gate)} was committed at ${commit.slice(0, 12)}, before the elicitation guard landed at ` +
+          `${guardCommit.slice(0, 12)} - a gated artifact reached history before the guard that was ` +
+          "supposed to ask about it existed",
+      });
+    }
+  }
+  return { commit: guardCommit, problems };
+}
+
+const ORDER = guardOrderProblems();
+
 // Reached: the adoption wrote something at a path this point gates, and what it wrote is not
 // the template that shipped there.
 function reached(point) {
@@ -268,6 +342,25 @@ if (!existsSync(LEDGER)) {
 // none, which is the same class of silence as a guard nothing routes to.
 const HARVEST = "## Questions this run asked that no point declares";
 
+// A Gate artifact committed before the guard, read by a person afterwards. Four cells:
+// | `<path>` | <who> | <YYYY-MM-DD> | <what the review found> |
+const REVIEWED_HEADING = "## Written before the guard";
+function reviewedBeforeGuard(text) {
+  const out = new Map();
+  let inSection = false;
+  for (const line of text.split("\n")) {
+    const t = line.trim();
+    if (/^##\s/.test(t)) { inSection = t === REVIEWED_HEADING; continue; }
+    if (!inSection || !t.startsWith("|") || /^\|[\s|:-]+\|$/.test(t)) continue;
+    const cells = t.slice(1, -1).split("|").map((c) => c.trim().replace(/^`|`$/g, ""));
+    if (cells.length < 4 || !GATE_ARTIFACTS.includes(cells[0])) continue;
+    const [path, who, when, found] = cells;
+    const filled = (c) => c && c !== "-" && !/^<.*>$|\{\{/.test(c);
+    if (filled(who) && /^\d{4}-\d{2}-\d{2}$/.test(when) && filled(found)) out.set(path, { who, when });
+  }
+  return out;
+}
+
 const rows = [];
 const malformed = [];
 const ledgerText = readFileSync(LEDGER, "utf8");
@@ -285,6 +378,23 @@ for (const line of ledgerText.split("\n")) {
 
 const backlogText = BACKLOGS.map(at).filter(existsSync).map((f) => readFileSync(f, "utf8")).join("\n");
 const problems = [...malformed];
+
+// The [NEEDS REVIEW] marker (standard ADR-057, revised by standard ADR-058) names a backlog row for every
+// artifact a `suggest` or `stub` answer produced. `self-verify` counts the markers; this is
+// what proves the row each one names is not made up - the same trust `provisional` rows get
+// below, extended to the file rather than the question. Only markdown carries the marker.
+// Scaffolding is skipped: the elicitation README ships two illustrative marker blocks of its
+// own (naming backlog rows no real repo has), and reading those as live markers would fail
+// every adopter who has not touched the file.
+for (const f of FILES) {
+  if (!f.endsWith(".md") || scaffolding(f)) continue;
+  let raw;
+  try { raw = readFileSync(at(f), "utf8"); } catch { continue; }
+  for (const { backlog: id } of markers(raw)) {
+    if (!id) problems.push(`${f}: a [NEEDS REVIEW] marker names no backlog row (expected "Backlog: <ID>.")`);
+    else if (!backlogText.includes(id)) problems.push(`${f}: [NEEDS REVIEW] names backlog row "${id}", which is not in the backlog`);
+  }
+}
 
 if (!ledgerText.includes(HARVEST)) {
   problems.push(`${LEDGER}: the "${HARVEST.replace(/^## /, "")}" section is missing - questions the point list did not have are how it grows, and an unrecorded one is indistinguishable from one nobody needed`);
@@ -331,6 +441,27 @@ if (!WROTE) {
 const orphans = rows.filter((r) => !(declared.points || []).some((p) => p.id === r.point));
 for (const o of orphans) problems.push(`${o.point}: a row for a point that is not declared - a renamed point leaves its old row behind`);
 
+if (ORDER) {
+  if (ORDER.exempt) {
+    console.log("  .standards-version already existed before the elicitation guard's own commit - this repo");
+    console.log("  had a prior alignment before the guard did, so old Gate-artifact history is not checked.");
+  } else if (!ORDER.commit) {
+    console.log("  the elicitation guard is not committed yet, so nothing here can yet tell whether a Gate");
+    console.log("  artifact reached history before it did - checked again once the guard lands.");
+  }
+  // History cannot be rewritten, so an artifact that already reached it unguarded has exactly one
+  // honest way forward: a person reads it after the fact and signs that in the ledger, under
+  // REVIEWED_HEADING. The row names the artifact, who reviewed it, the date and what the review
+  // found; a placeholder in any cell is no review. Without such a row the finding stays a failure
+  // - the check exists for the fresh adoption that skipped the guard, and that case has no row.
+  const reviewed = reviewedBeforeGuard(ledgerText);
+  for (const { gate, message } of ORDER.problems) {
+    const r = reviewed.get(gate);
+    if (r) console.log(`  ${gate} reached history before the guard; reviewed after the fact by ${r.who} on ${r.when}.`);
+    else problems.push(`${message} - if a person has since read it, record that under "${REVIEWED_HEADING.replace(/^## /, "")}" in ${LEDGER}`);
+  }
+}
+
 if (problems.length) fail(problems);
 
 const tally = {};
@@ -340,5 +471,30 @@ if (tally.pending) {
   console.log(`  ${tally.pending} point(s) pending - this adoption has not written anything they gate.`);
   console.log("  Each stops being legal the moment it does, which is the point of asking first.");
 }
+
+// Non-fatal: a `provisional` row promises the artifact it produced carries the marker
+// (standard ADR-057/058), but the row itself is just a promise - this reads the files the point
+// actually gates and says so when none of them do. Not a failure, because the file may
+// answer a later question this point does not gate, or may not have shipped yet; a marker
+// is how a person finds the gap later, not a precondition for the row itself.
+const unmarked = [];
+for (const r of rows) {
+  if (r.state !== "provisional") continue;
+  const globs = (declared.points || []).find((p) => p.id === r.point)?.gate_globs || [];
+  if (!globs.length) continue; // gates nothing - see note 5 above `reached`
+  const found = globs.some((g) => {
+    const re = rx(g);
+    return FILES.some((f) => {
+      if (!re.test(f)) return false;
+      try { return hasMarker(readFileSync(at(f), "utf8")); } catch { return false; }
+    });
+  });
+  if (!found) unmarked.push(r.point);
+}
+if (unmarked.length) {
+  console.log(`  ${unmarked.length} provisional point(s) gate a path with no [NEEDS REVIEW] marker found in it: ${unmarked.join(", ")}.`);
+  console.log("  Not a failure - the marker is how a person finds this later, not a precondition for the row.");
+}
+
 if (AS_JSON) console.log(JSON.stringify({ verdict: "PASS", ledger: LEDGER, rows: rows.length, tally }, null, 2));
 else console.log(`elicitation-provenance: OK - ${rows.length} point(s) recorded in ${LEDGER} (${summary})`);

@@ -18,7 +18,7 @@ English commits is a first-class setup, not a workaround.
 | Code comments | repo's choice | |
 | Docs, specs, decision records | repo's choice | one language per artifact type |
 | Commit messages, PR text | English | recommended |
-| User-facing copy | the persona's language | driven by the audience, not the team |
+| User-facing copy | the language of the role it addresses | driven by the audience, not the team |
 | Strings a guard greps for | never translated | see below - they are syntax, not prose |
 
 **What a script reads is syntax, and syntax stays as written** in a spec in any language:
@@ -29,6 +29,13 @@ the open-marker family (`[NEEDS CLARIFICATION: ...]`, `[NEEDS DECISION: ...]`,
 *inside* a marker is prose and belongs in your language. Translating the syntax does not
 make a check speak your language, it makes the check find nothing and report PASS - which
 is why the clarify gate fails on a marker-shaped token it does not recognise.
+
+One pair of headings is **declared, never silently translated**: the two sections
+`decision-records-check` requires of a decision record, `## Revisit when` and
+`## Confirmation`. A log written in another language keeps its own heading and marks it once,
+on that heading in the stream's `_template.md` - `## Kiedy zrewidować <!-- standard: Revisit when -->`
+(standard ADR-065). Undeclared, a translated heading there fails as a missing section; it
+never passes.
 
 Pick once, record it in `AGENTS.md`, and keep it consistent within an artifact type.
 The reasoning behind the default, the cases where your own language wins, and how to draw
@@ -123,8 +130,18 @@ adopted by reference from the living standard - always latest.
   the restatement in `docs/facts.json` (shape: [`facts.example.json`](facts.example.json)) - source and claim - and
   `node scripts/facts-check.mjs` fails when they disagree. Undeclared restatements
   rot: "twenty rules" outlived the twenty-first by weeks.
+- **A bare record number means this repo's record.** `ADR-014` anywhere here resolves
+  against this repo's own `docs/decision-records/` index. A citation of the *standard's*
+  record carries the qualifier - `standard ADR-014`, `the standard's ADR-014`, or a link to
+  it under
+  [`repository-standards/core`](https://github.com/repository-standards/core/tree/main/docs/decision-records).
+  It applies to every file that ships, not only the documents: a guard's failure message and a
+  workflow that opens an issue in your tracker are read by someone holding your index.
+  The two indexes number independently and do collide: the tree you adopted cites
+  standard ADR-010, and the first repo to adopt it already had an `ADR-010` of its own,
+  about something else.
 
-### Where rules live (ADR-012)
+### Where rules live (standard ADR-012)
 
 **In-repo instructions are the source of truth.** Every rule about working in this
 repo lives in the repo, at its taxonomy home: conventions here / `AGENTS.md`,

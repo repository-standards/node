@@ -1,5 +1,11 @@
 # BDR-NNN: <short title of the business decision>
 
+<!-- Drafted by an adoption run under `suggest`, not decided by a person yet? Open here,
+     directly under the title, with the one marker (standard ADR-057/058) - this comment is not it:
+       > [NEEDS REVIEW] drafted by the adoption run on <date> from <source>. Backlog: <ID>.
+     Leave Status below as `Proposed` until a human confirms it; the marker and the status
+     both leave in the commit that does. A record a person is writing now carries neither. -->
+
 | | |
 | --- | --- |
 | **Status** | Proposed |
@@ -29,7 +35,7 @@ operational constraint. Why this is a decision worth recording.
 
 ## Who it serves
 
-Which personas from `docs/personas.md` are better off, and **which one is worse off**. Name
+Which roles (or modes) from `docs/roles.md` are better off, and **which one is worse off**. Name
 them. A decision that serves everyone equally is usually one nobody made, and the persona
 that loses is the thing a future reader most needs to know was considered.
 
@@ -61,6 +67,12 @@ mistake, and this says how you would learn it is not being kept. If nothing conf
 say so plainly - an unconfirmed decision is a red flag, and on privacy, money or safety it is
 the whole risk.
 
+Required once Accepted: `scripts/decision-records-check.mjs` fails on an Accepted record that
+leaves this section out, empty, still carrying this prompt, or holding a placeholder (`TBD`, `-`,
+`n/a`). "Review only" and "nothing confirms this yet" are answers. Proposed, superseded and
+rejected records are exempt. A log written in another language keeps its own heading and marks it
+here, once: `## Potwierdzenie <!-- standard: Confirmation -->`.
+
 ## What this rules out
 
 The non-goals that come with the decision - what it commits us to *not* doing. This is the
@@ -81,7 +93,8 @@ policy change.
 Required: `scripts/decision-records-check.mjs` fails on any record still standing that leaves
 this section out, empty, or still carrying this prompt. Where the decision genuinely has no such
 signal, write that rather than inventing a threshold. Superseded and rejected records are
-exempt.
+exempt. In a log written in another language, mark the translated heading here:
+`## Kiedy zrewidować <!-- standard: Revisit when -->`.
 
 ## Related
 

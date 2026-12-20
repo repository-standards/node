@@ -30,7 +30,7 @@ de-duplicating against existing items first.
 ## Steps
 
 1. **Check it is a real item.** It must trace to a source, and the ledger declares which
-   ones: `onboarding`, `spec-delta`, `drift`, `decision`, `asked`. A vague wish with no
+   ones: `onboarding`, `spec-delta`, `drift`, `decision`, `discovery`, `asked`. A vague wish with no
    source is not a backlog item - drop it.
 
 2. **De-duplicate.** Scan the ledger; if the item (or a superset of it) is already
@@ -46,23 +46,24 @@ de-duplicating against existing items first.
    convention lives in `docs/backlog.md`; do not restate it, and do not invent a second one.
 
 4. **Write the row** with every column the backlog declares: `id`, `title`, `cap` (the
-   capability it touches, or `-`), `persona` (from `docs/personas.md` - an item that serves
-   no persona is parked, not queued; internal work names `Maintainer (internal)`, which the
-   ledger declares for exactly this, rather than borrowing an end-user persona), `owner`
-   (the **role** that must act: `product`, `architect`, `dev` or `agent`), `why` (one line),
+   capability it touches, or `-`), `role` (from `docs/roles.md`, the role whose job the
+   item moves - an item that serves no role is parked, not queued; internal work names
+   `Maintainer (internal)`, which the ledger declares for exactly this, rather than
+   borrowing an end-user role), `owner` (who must act: `product`, `architect`, `dev` or
+   `agent`), `why` (one line),
    `source` (the category from step 1, plus where it came from if there is anywhere to
    point: `drift: spec-reconcile 2026-08-04`, `asked: #212`), `DoD` (the observable finish
    line - "spec is buildable", "ADR Accepted", "drift resolved"), `status: todo`. A row
-   missing `cap`, `persona`, `owner` or `source` fails the backlog's own Definition of
+   missing `cap`, `role`, `owner` or `source` fails the backlog's own Definition of
    Ready, so it cannot be pulled - writing it short only moves the work to whoever pulls it.
    Slot it by **risk x leverage** (money / security / external contracts / data integrity
    first; then churn), not at the bottom by default.
 
-   Leave `assignee` empty - a pool item is nobody's yet (ADR-030). Offer a `size` of `S`, `M`
+   Leave `assignee` empty - a pool item is nobody's yet (standard ADR-030). Offer a `size` of `S`, `M`
    or `L` if the shape is clear enough to be worth one, and skip it otherwise: an unsized row
    is a normal row, not an incomplete one. If it looks like an `L`, say so and suggest the
    split now, while the work is still fresh in mind - that is the whole job the field does
-   (ADR-029).
+   (standard ADR-029).
 
 5. **Do not do the work now**, and do not make the decision here - "write an ADR for X"
    is a backlog item; the decision itself is made in the ADR when the item is worked.

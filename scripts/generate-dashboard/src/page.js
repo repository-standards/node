@@ -53,9 +53,12 @@ const SPEC_STATE = {
 // What closes a row, per type: done/split close a task, graduated/dropped close an idea the
 // same way - superseded by its own spec and records, or decided against. open-question's
 // "decided" is deliberately absent: a standing decision open to challenge is the point of the
-// type, not a completed state to hide (ADR-046). The tab count and the list's own filter read
+// type, not a completed state to hide (standard ADR-046). The tab count and the list's own filter read
 // this one set, so the number above the list cannot drift from the list.
 const CLOSED = new Set(['done', 'split', 'graduated', 'dropped'])
+// An idea's status cell may carry a pointer after the word (`graduated - [ADR-066](...)`); the
+// word alone is the state.
+const ideaState = (i) => (/^[a-z]+/.exec((i.status || '').toLowerCase()) || ['idea'])[0]
 
 const DAY = 86400000
 const today = D.timeline?.generated || D.meta.latest
@@ -106,19 +109,57 @@ function paintTheme() {
 prefersDark.addEventListener('change', paintTheme)
 paintTheme()
 
+// The ecosystem switcher - present only when index.mjs was run with --registry, so most
+// standalone builds render nothing here. Mirrors tools/docsite.mjs's own switcher (name,
+// open/close/escape/click-outside), rebuilt with this file's el()-based DOM style instead
+// of that one's template-string HTML.
+function switcherUI() {
+  const items = D.meta.switcher
+  if (!items || items.length < 2) return null
+  const current = items.find((s) => s.here) || items[0]
+  const button = el(
+    'button',
+    { class: 'tb-switch', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
+    [el('span', { text: current.name }), el('span', { class: 'tb-caret', text: '▾' })],
+  )
+  const menu = el(
+    'div',
+    { class: 'tb-menu', role: 'menu' },
+    items.map((s) =>
+      el('a', { class: 'tb-item' + (s.here ? ' here' : ''), href: s.url, role: 'menuitem' }, [
+        el('div', { class: 'tb-item-name', text: s.name }),
+        s.blurb ? el('div', { class: 'tb-item-blurb', text: s.blurb }) : null,
+      ]),
+    ),
+  )
+  const box = el('div', { class: 'tb-switcher' }, [button, menu])
+  const close = () => {
+    box.classList.remove('open')
+    button.setAttribute('aria-expanded', 'false')
+  }
+  button.addEventListener('click', (e) => {
+    e.stopPropagation()
+    button.setAttribute('aria-expanded', String(box.classList.toggle('open')))
+  })
+  document.addEventListener('click', (e) => {
+    if (!box.contains(e.target)) close()
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close()
+  })
+  return box
+}
+
 document.body.append(
   el('header', { class: 'masthead' }, [
     wrap([
       el('div', { class: 'brand' }, [
-        el('h1', { html: D.meta.name + ' <span class="sub">- dashboard</span>' }),
         D.meta.home
-          ? el('a', {
-              class: 'home',
-              href: D.meta.home,
-              rel: 'noopener',
-              text: D.meta.home.replace(/^https?:\/\//, '').replace(/\/$/, ''),
-            })
-          : null,
+          ? el('a', { class: 'home-link', href: D.meta.home, rel: 'noopener' }, [
+              el('h1', { html: D.meta.name + ' <span class="sub">- dashboard</span> <span class="leaves" aria-hidden="true">↗</span>' }),
+            ])
+          : el('h1', { html: D.meta.name + ' <span class="sub">- dashboard</span>' }),
+        switcherUI(),
       ]),
       el('div', { class: 'stamp' }, [
         D.meta.version ? el('div', { html: 'version <b>' + D.meta.version + '</b>' }) : null,
@@ -137,6 +178,8 @@ document.body.append(
 // Reports come from closed sprints and nothing else. A repository without one gets no
 // tab rather than a page of activity charts dressed as reports.
 const reportable = D.sprints.some((c) => c.stats)
+// The pool is what is still owed: closed rows leave it, and so do ideas, which have their own tab.
+const poolItems = D.items.filter((i) => !CLOSED.has(i.status) && i.type !== 'idea')
 const TABS = [
   { id: 'now', label: 'Now', skip: !D.sprints.length },
   { id: 'timeline', label: 'Timeline', skip: !D.sprints.length },
@@ -144,7 +187,11 @@ const TABS = [
   // The number on a tab is how many things that tab holds - the same reading as Changelog and
   // Specifications. It used to be todo+doing+blocked, which is the task vocabulary only, so a
   // repo carrying ideas and standing questions had a tab saying 14 above a list saying 41.
-  { id: 'backlog', label: 'Backlog', n: D.items.filter((i) => !CLOSED.has(i.status)).length },
+  { id: 'backlog', label: 'Backlog', n: poolItems.length },
+  // Ideas are indexed in backlog.md (standard ADR-046) but are not owed work: listed in the pool
+  // they outnumbered the tasks and buried what is next. The index stays one file; only the view
+  // splits, and an idea renders on this tab and nowhere else.
+  { id: 'ideas', label: 'Ideas', n: D.ideas.filter((i) => !CLOSED.has(ideaState(i))).length, skip: !D.ideas.length },
   { id: 'specs', label: 'Specifications', n: D.specs.length, skip: !D.specs.length },
   { id: 'reports', label: 'Reports', skip: !reportable },
   { id: 'changelog', label: 'Changelog', n: D.entries.length, skip: !D.entries.length },
@@ -153,9 +200,9 @@ const TABS = [
   // standing questions or discovery material gets the wider name, because then it is true.
   {
     id: 'docs',
-    label: D.ideas.length || D.questions.length || D.discovery.length ? 'Documents' : 'Decisions',
-    n: D.decisions.length + D.ideas.length + D.questions.length + D.discovery.length,
-    skip: !D.decisions.length && !D.ideas.length && !D.questions.length && !D.discovery.length,
+    label: D.questions.length || D.discovery.length ? 'Documents' : 'Decisions',
+    n: D.decisions.length + D.questions.length + D.discovery.length,
+    skip: !D.decisions.length && !D.questions.length && !D.discovery.length,
   },
 ].filter((t) => !t.skip)
 
@@ -194,13 +241,17 @@ function select(id) {
 const dialog = el('dialog')
 document.body.append(dialog)
 dialog.addEventListener('click', (e) => {
-  if (e.target === dialog) dialog.close()
+  if (e.target === dialog) closeDialog()
 })
+function closeDialog() {
+  dialog.close()
+  leaveSheet()
+}
 
-function openDetail({ id, title, status, statusLabel, meta, sections, nodes }) {
-  dialog.replaceChildren(
-    el('button', { class: 'close', type: 'button', text: '×', 'aria-label': 'Close', on: { click: () => dialog.close() } }),
-    el('h3', { html: title }),
+// The head and body of a record, shared by the dialog and by a backlog row expanded in place,
+// so the two cannot come to show different things.
+function detailParts({ id, status, statusLabel, meta, sections, nodes }) {
+  return [
     el('div', { class: 'head' }, [
       id ? el('span', { class: 'id', text: id }) : null,
       status ? pill(status, statusLabel) : null,
@@ -213,23 +264,130 @@ function openDetail({ id, title, status, statusLabel, meta, sections, nodes }) {
       ...(sections || []).filter((s) => s && s[1]).map((s) => el('section', {}, [el('h4', { text: s[0] }), el('div', { class: 'prose', html: s[1] })])),
       ...(nodes || []).filter(Boolean),
     ]),
+  ]
+}
+
+function openDetail(record) {
+  dialog.replaceChildren(
+    el('button', { class: 'close', type: 'button', text: '×', 'aria-label': 'Close', on: { click: closeDialog } }),
+    el('h3', { html: record.title }),
+    ...detailParts(record),
   )
   dialog.showModal()
 }
 
-function openItem(i) {
-  openDetail({
+function itemRecord(i) {
+  return {
     id: i.id,
     title: i.title,
     status: i.status,
     statusLabel: i.blockedBy ? 'blocked by ' + i.blockedBy : null,
-    meta: [i.cap || i.epic, i.persona, i.owner && 'owner: ' + i.owner, i.assignee && 'with ' + i.assignee, i.size, i.statusDate],
+    meta: [i.cap || i.epic, i.role && 'for ' + i.role, i.owner && 'owner: ' + i.owner, i.assignee && 'with ' + i.assignee, i.size, i.statusDate],
     sections: [
       ['Why it matters', i.why],
       ['Done means', i.dod],
       ['Where it stands', i.statusNote],
     ],
-  })
+  }
+}
+
+// A row the pool lists opens where it stands. Everything else that names an item - a sprint
+// card, a closed row or an idea linked from Needs review - has no row to expand, so it keeps
+// the dialog.
+const openItem = (i) => (poolItems.includes(i) ? revealRow(i) : openDetail(itemRecord(i)))
+
+/* ---------- backlog rows, expanded in place ---------- */
+
+// Which rows are open outlives the list: every filter keystroke redraws it.
+const expanded = new Set()
+const rowId = (id) => 'row-' + id
+const rowHash = (id) => '#backlog/' + encodeURIComponent(id)
+// Set by the Backlog view: showRow drops the filters when they hide the row asked for.
+let showRow = () => {}
+let redrawPool = () => {}
+
+// On a phone an expanded row fills the screen several times over, so nothing of the list stays
+// in view to justify expanding it there. The same record opens as a full-screen sheet instead.
+const phone = window.matchMedia('(max-width: 760px)')
+
+// The sheet looks like a page, so the phone's back gesture has to close it. It gets a history
+// entry of its own, and every way of closing it goes back over that entry.
+let leavingSheet = false
+function openSheet(i) {
+  dialog.classList.add('sheet')
+  openDetail(itemRecord(i))
+  history.pushState({ sheet: true }, '', rowHash(i.id))
+}
+function leaveSheet() {
+  if (!dialog.classList.contains('sheet')) return
+  dialog.classList.remove('sheet')
+  if (!history.state?.sheet) return
+  leavingSheet = true
+  history.back()
+}
+// The browser's own ways of closing a dialog, Escape among them.
+dialog.addEventListener('close', () => {
+  if (!dialog.open) leaveSheet()
+})
+phone.addEventListener('change', () => {
+  if (dialog.classList.contains('sheet')) closeDialog()
+  redrawPool()
+})
+
+function onHashChange() {
+  if (leavingSheet) {
+    leavingSheet = false
+    return
+  }
+  if (dialog.open && dialog.classList.contains('sheet')) {
+    closeDialog()
+    if (location.hash === '#backlog') return
+  }
+  openFromHash()
+}
+
+function setExpanded(i, open) {
+  if (open) expanded.add(i.id)
+  else expanded.delete(i.id)
+  const row = document.getElementById(rowId(i.id))
+  if (row) {
+    row.setAttribute('aria-expanded', String(open))
+    row.parentElement.classList.toggle('open', open)
+    row.nextElementSibling.hidden = !open
+    // The row is sticky while open, so closing it from deep in a long text would otherwise
+    // leave the reader several rows further down than the one they closed.
+    if (!open) row.parentElement.scrollIntoView({ block: 'nearest' })
+  }
+  // Rows restored after a refresh may belong to a tab that is not the one being read.
+  if (views.backlog.hidden) return
+  // The address names the row opened last that is still open, so copying it shares that row.
+  const last = [...expanded].pop()
+  history.replaceState(null, '', last ? rowHash(last) : '#backlog')
+}
+
+function revealRow(i) {
+  select('backlog')
+  showRow(i)
+  if (!phone.matches) setExpanded(i, true)
+  const row = document.getElementById(rowId(i.id))
+  row.focus({ preventScroll: true })
+  row.parentElement.scrollIntoView({ block: 'start' })
+  if (phone.matches) openSheet(i)
+}
+
+// '#backlog/<id>' names a row, '#<tab>' a tab. False when the address names neither.
+function openFromHash() {
+  const [tab, id] = location.hash.slice(1).split('/')
+  if (!TABS.some((t) => t.id === tab)) return false
+  let item = null
+  try {
+    item = tab === 'backlog' && id ? poolItems.find((i) => i.id === decodeURIComponent(id)) : null
+  } catch {
+    /* a malformed escape names no row - the tab still opens */
+  }
+  if (item) revealRow(item)
+  else select(tab)
+  return true
 }
 
 function openSprint(c) {
@@ -272,6 +430,23 @@ function openSprint(c) {
 }
 
 /* ---------- shared pieces ---------- */
+
+// A card that summarises a document and cannot open it is the problem Documents had. Every
+// card now leads somewhere: a spec to the tab that renders it whole, everything else
+// to the same document in the detail panel.
+function clickable(node, open) {
+  node.setAttribute('tabindex', '0')
+  node.setAttribute('role', 'button')
+  node.classList.add('clickable')
+  node.addEventListener('click', open)
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      open()
+    }
+  })
+  return node
+}
 
 // One search idiom for every view that can grow long - the pool and the records both do.
 const searches = []
@@ -345,44 +520,68 @@ function kanban(items) {
 }
 
 /* the pool - a ranked list, because the order is the decision */
+// What a blocked row waits on, short enough for the list. The note in full is in the detail.
+function blockReason(i) {
+  const by = i.blockedBy && D.items.find((x) => x.id === i.blockedBy)
+  return [
+    el('span', {}, [
+      el('b', { text: i.blockedBy ? 'Waits on ' + i.blockedBy : i.statusNote ? 'Blocked' : 'Blocked, with no reason written' }),
+      by ? el('span', { html: ' ' + by.title }) : null,
+    ]),
+    // The row is a button, and a button cannot hold a link.
+    i.statusNote ? el('span', { class: 'pnote', html: i.statusNote.replace(/<\/?a\b[^>]*>/g, '') }) : null,
+  ]
+}
+
 function poolList(items) {
-  // The id column was 92px, which is a guess about how long an id is. `STACK-LIFE-1` did not
-  // fit and wrapped, and a wrapped id makes its row twice as tall as its neighbours for no
-  // reason a reader can see. Measured from the ids instead - in a mono font one character is
-  // one ch, so the widest fits exactly and every row still lines up. Measured over the whole
+  // Measured from the ids, so the widest fits on one line and every title starts at the same
+  // place: 8px is one character of the 12.5px mono the ids are set in. Measured over the whole
   // pool rather than the list being drawn, so filtering does not shunt every title sideways.
-  const idw = Math.min(Math.max(6, ...(D.items.length ? D.items : items).map((i) => i.id.length)), 24)
+  const idw = Math.min(Math.max(6, ...poolItems.map((i) => i.id.length)), 24) * 8
   return el(
     'div',
-    { class: 'pool', style: '--idw:' + idw + 'ch' },
-    items.map((i) =>
-      el(
+    { class: 'pool', style: '--idw:' + idw + 'px' },
+    items.map((i) => {
+      const inline = !phone.matches
+      const open = inline && expanded.has(i.id)
+      const id = i.id
+      const row = el(
         'button',
-        { class: 'prow', type: 'button', style: '--cat:' + catVar(i.cap || i.epic), on: { click: () => openItem(i) } },
+        {
+          class: 'prow',
+          type: 'button',
+          id: rowId(id),
+          'aria-expanded': inline && String(open),
+          'aria-controls': inline && rowId(id) + '-detail',
+          'aria-haspopup': !inline && 'dialog',
+          on: { click: () => (inline ? setExpanded(i, !expanded.has(id)) : openSheet(i)) },
+        },
         [
+          // First, in a column of its own: whether a row can be picked up is what the list is
+          // read for, and the column can be scanned without reading a title.
+          el('span', { class: 'pstate' }, pill(i.status)),
           el('span', { class: 'pid', text: i.id, title: i.id }),
-          el('span', { class: 'pt', html: i.title }),
-          el('span', { class: 'pmeta cap', text: i.cap || i.epic || '' }),
-          el('span', { class: 'pmeta owner', text: i.owner || '' }),
-          el('span', { class: 'pmeta size', text: i.size || '' }),
-          // Both pills in one cell. The row is a fixed six-column grid, so a row carrying a
-          // type and a status hands it a seventh child, which the grid puts on a line of its
-          // own.
-          //
-          // Only `blocked` earns the status pill: it is the one status that changes what the
-          // reader should do with the row. Progress states do not survive contact with a list
-          // - a `decided` open question stands answered and stays open to a better answer, but
-          // beside a title the chip reads as finished and unimportant, and an idea row renders
-          // `idea idea`, its type and its status saying the same word twice. The status is in
-          // the detail dialog, which is where the row's own vocabulary is spelled out and
-          // qualified.
-          el('span', { class: 'ptags' }, [
-            i.type && i.type !== 'task' ? el('span', { class: 'pill plain', text: i.type }) : null,
-            i.status === 'blocked' ? pill('blocked') : null,
+          // The epic sits under the title, not in a column beside it: an epic name is as long
+          // as a title, and a column sized to it squeezed the titles to a few words a line.
+          el('span', { class: 'pmain' }, [
+            el('span', { class: 'pt', html: i.title }),
+            el('span', { class: 'pmeta', text: [i.type !== 'task' && i.type, i.cap || i.epic, i.owner, i.size].filter(Boolean).join(' · ') }),
+            i.status === 'blocked' ? el('span', { class: 'pwhy' }, blockReason(i)) : null,
           ]),
         ],
-      ),
-    ),
+      )
+      return el('div', { class: 'pitem' + (open ? ' open' : ''), style: '--cat:' + catVar(i.cap || i.epic) }, [
+        row,
+        inline
+          ? el(
+              'div',
+              { class: 'pdetail', id: rowId(id) + '-detail', hidden: !open },
+              // Less what the row above already says: state, id, title, epic, owner and size.
+              detailParts({ ...itemRecord(i), id: null, status: null, meta: [i.role && 'for ' + i.role, i.assignee && 'with ' + i.assignee, i.statusDate] }),
+            )
+          : null,
+      ])
+    }),
   )
 }
 
@@ -448,6 +647,15 @@ function progress(items) {
           go: () => select('specs'),
         }
       : null,
+    D.counts.specsNoStories
+      ? {
+          n: D.counts.specsNoStories,
+          text:
+            (D.counts.specsNoStories === 1 ? 'specification says' : 'specifications say') +
+            ' who it serves but not yet what they need - no job stories',
+          go: () => select('specs'),
+        }
+      : null,
     D.counts.discoveryLive
       ? {
           n: D.counts.discoveryLive,
@@ -472,6 +680,47 @@ function progress(items) {
           ]),
         ),
       ),
+    )
+  }
+
+  // What was drafted or stubbed for a person to check, from the scan self-verify counts. The
+  // section stays when the list is empty - an absent section and an empty one would read the
+  // same - and a scan that did not run says so rather than claiming nothing waits.
+  {
+    const review = D.needsReview
+    const rowOf = (id) => D.items.find((i) => i.id === id) || sprintItems.find((i) => i.id === id)
+    const backlogLink = (id) => {
+      const row = rowOf(id)
+      return row
+        ? el('button', { class: 'chip', type: 'button', text: id, title: row.title, on: { click: () => openItem(row) } })
+        : el('span', { class: 'src off', text: id + ' - not in the backlog' })
+    }
+    const entry = (r) => {
+      const ids = [...new Set(r.markers.map((m) => m.backlog).filter(Boolean))]
+      const note = r.markers.map((m) => m.note).find(Boolean) || ''
+      return el('div', { class: 'entry review' }, [
+        el('div', { class: 'top' }, [el('span', { class: 't', text: r.title })]),
+        note ? el('p', { text: note.length > 240 ? note.slice(0, 237) + '...' : note }) : null,
+        el('div', { class: 'links' }, [
+          srcLink(r.path),
+          ...(ids.length ? ids.map(backlogLink) : [el('span', { class: 'src off', text: 'names no backlog row' })]),
+        ]),
+      ])
+    }
+    const SHOWN = 6
+    add(
+      v,
+      el('h2', { class: 'section', text: review && review.length ? `Needs review (${review.length})` : 'Needs review' }),
+      !review
+        ? el('p', { class: 'empty review-end', text: 'Not counted - the scan for review markers did not run for this build, so this says nothing about what waits.' })
+        : !review.length
+          ? el('p', { class: 'empty review-end', text: 'Nothing waits on a human review.' })
+          : el('div', { class: 'list review-end' }, [
+              ...review.slice(0, SHOWN).map(entry),
+              review.length > SHOWN
+                ? el('details', { class: 'more' }, [el('summary', { text: `${review.length - SHOWN} more` }), ...review.slice(SHOWN).map(entry)])
+                : null,
+            ]),
     )
   }
 
@@ -787,18 +1036,17 @@ if (views.sprints) {
   // on a button nobody remembers pressing. Everything on this tab reads from this list rather
   // than from every row ever written - the type chips included, or a type whose rows are all
   // finished would offer a filter that resolves to nothing.
-  const openItems = D.items.filter((i) => !CLOSED.has(i.status))
+  const openItems = poolItems
 
   // Filtering was by epic, which is a heading in one repository's own backlog file: the chips
   // read as a list of that repository's project names, truncated, and told a reader nothing
   // about what kind of thing a row was. Type is the axis this index is actually built on
-  // (ADR-046) - a task, a bug, an idea and a standing question are read differently and by
+  // (standard ADR-046) - a task, a bug, an idea and a standing question are read differently and by
   // different people - and it is the same everywhere, so the control means the same thing in
   // every repository. The epic is still on every row and still matched by the search box.
   const TYPES = [
     ['task', 'Tasks'],
     ['bug', 'Bugs'],
-    ['idea', 'Ideas'],
     ['open-question', 'Open questions'],
   ].filter(([t]) => openItems.some((i) => i.type === t))
 
@@ -839,6 +1087,17 @@ if (views.sprints) {
     host,
   )
 
+  redrawPool = () => draw()
+  showRow = (i) => {
+    if (!document.getElementById(rowId(i.id))) {
+      state.q = ''
+      state.type = null
+      search.value = ''
+      for (const c of chipRow.children) c.setAttribute('aria-pressed', 'false')
+      draw()
+    }
+  }
+
   function draw() {
     const items = openItems.filter((i) => {
       if (state.type && i.type !== state.type) return false
@@ -851,6 +1110,100 @@ if (views.sprints) {
     )
   }
   draw()
+}
+
+/* ---------- view: ideas ---------- */
+
+if (views.ideas) {
+  const v = views.ideas
+  const state = { q: '', status: null }
+
+  // Furthest along first, so what is closest to becoming work is at the top. Closed ideas stay
+  // readable - a dropped idea is the record that stops it being argued again - but below the
+  // live ones, under their own heading.
+  const ORDER = ['approved', 'exploring', 'idea', 'parked', 'graduated', 'dropped']
+  const rank = (i) => ORDER.indexOf(ideaState(i)) + 1 || ORDER.length + 1
+  const all = D.ideas.slice().sort((a, b) => rank(a) - rank(b))
+  const STATUSES = ORDER.filter((st) => all.some((i) => ideaState(i) === st))
+
+  const search = searchBox('Search ideas by title or itch…', (q) => {
+    state.q = q
+    draw()
+  })
+
+  const chipRow = el(
+    'div',
+    { class: 'controls' },
+    STATUSES.map((st) =>
+      el('button', {
+        class: 'chip',
+        type: 'button',
+        'aria-pressed': 'false',
+        text: st,
+        title: st,
+        on: {
+          click: () => {
+            state.status = state.status === st ? null : st
+            for (const c of chipRow.children) c.setAttribute('aria-pressed', String(c.title === state.status))
+            draw()
+          },
+        },
+      }),
+    ),
+  )
+
+  const host = el('div')
+  add(
+    v,
+    el('p', { class: 'eyebrow', text: 'Floated, not owed' }),
+    el('p', { class: 'lede', text: 'A feature that may never ship. Written down so the itch behind it survives, and nobody re-argues it from scratch. An idea becomes work only when it graduates into a spec or a backlog task.' }),
+    el('div', { class: 'controls searchrow' }, [search]),
+    STATUSES.length > 1 ? chipRow : null,
+    host,
+  )
+
+  function draw() {
+    const list = all.filter(
+      (i) => (!state.status || ideaState(i) === state.status) && (!state.q || [i.title, i.itch, i.status].filter(Boolean).join(' ').toLowerCase().includes(state.q)),
+    )
+    const live = list.filter((i) => !CLOSED.has(ideaState(i)))
+    const closed = list.filter((i) => CLOSED.has(ideaState(i)))
+    host.replaceChildren(
+      ...[
+        list.length ? null : el('p', { class: 'empty', text: 'Nothing matches.' }),
+        live.length ? el('div', { class: 'grid two' }, live.map(ideaCard)) : null,
+        closed.length ? el('h2', { class: 'section', text: 'Graduated or dropped' }) : null,
+        closed.length ? el('div', { class: 'grid two' }, closed.map(ideaCard)) : null,
+        el('p', { class: 'meta count', text: list.length + ' of ' + all.length + ' ideas shown' }),
+      ].filter(Boolean),
+    )
+  }
+  draw()
+
+  function ideaCard(i) {
+    const dossier = i.discovery && D.discovery.find((t) => t.topic === i.discovery)
+    return clickable(
+      el('div', { class: 'card' }, [
+        el('div', { class: 'toprow' }, [
+          el('span', { class: 'pill ' + ideaState(i), text: ideaState(i) }),
+          el('span', { class: 'meta', text: i.date || '' }),
+        ]),
+        el('h3', { html: i.title }),
+        el('p', { text: i.itch }),
+        // Where an idea came from, when it came from somewhere: an idea that grew out of a
+        // dossier is not the same object as one somebody had in the shower, and the reader
+        // deciding whether to take it seriously is exactly who needs to know which it is.
+        dossier ? el('p', { class: 'go', text: 'From discovery: ' + dossier.topic }) : null,
+      ]),
+      () =>
+        openDetail({
+          title: i.title,
+          meta: [i.status, i.date].filter(Boolean),
+          sections: i.sections,
+          nodes: [dossier ? el('p', { class: 'srcrow' }, [el('span', { class: 'src off', text: 'discovery: ' + dossier.path })]) : null, el('p', { class: 'srcrow' }, [srcLink(i.path)])],
+        }),
+    )
+  }
 }
 
 /* ---------- view: reports ---------- */
@@ -1060,6 +1413,7 @@ if (views.specs) {
           el('span', { class: 'rm' }, [
             pill(SPEC_STATE[s.status] || 'plain', s.status),
             s.markers.length ? pill('blocked', s.markers.length + ' open') : null,
+            !/^retired\b/i.test(s.status) && !(s.jobStories || []).length ? pill('plain', 'no job stories') : null,
           ]),
         ],
       ),
@@ -1081,7 +1435,24 @@ if (views.specs) {
           s.tier ? el('span', { class: 'pill plain', text: s.tier + ' spec' }) : null,
           el('span', { class: 'id', text: s.name }),
         ]),
-        s.serves ? el('p', { class: 'field' }, [el('b', { text: 'Serves. ' }), el('span', { text: s.serves })]) : null,
+        s.serves ? el('p', { class: 'field' }, [el('b', { text: 'Serves (role). ' }), el('span', { text: s.serves })]) : null,
+        // What the role needs, and which acceptance criteria prove it (standard ADR-064).
+        (s.jobStories || []).length
+          ? el('div', { class: 'field' }, [
+              el('b', { text: 'Job stories. ' }),
+              el(
+                'ul',
+                {},
+                s.jobStories.map((j) =>
+                  el('li', {}, [
+                    el('span', { class: 'id', text: j.id + ' ' }),
+                    el('span', { html: j.text }),
+                    j.proves.length ? el('span', { class: 'id', text: ' - proven by: ' + j.proves.join(', ') }) : null,
+                  ]),
+                ),
+              ),
+            ])
+          : null,
         s.metric ? el('p', { class: 'field' }, [el('b', { text: 'Success metric. ' }), el('span', { text: s.metric })]) : null,
         // The gap list, in the spec's own words. It is the answer to "which spec is blocked,
         // and on whom", which until now needed the clarify gate run by hand, once per spec.
@@ -1131,7 +1502,6 @@ if (views.docs) {
   const GROUPS = [
     ['business', 'Business decisions', 'What the product will and will not do, and who it is for. Written by the people who decide that, not translated from an engineering note.'],
     ['technical', 'Technical decisions', 'Every fork the build took, dated, with the context that made it the right call at the time.'],
-    ['idea', 'Ideas', 'A feature that may never ship. Written down so the itch behind it survives, and nobody re-argues it from scratch.'],
     ['question', 'Open questions', 'Each has an answer in force and stays open to a better one. "Unanswered" means no answer is in force yet.'],
     [
       'discovery',
@@ -1139,13 +1509,11 @@ if (views.docs) {
       'The meetings and mails a specification gets written from, kept with the date and the person they came from. Material, never a decision: where a dossier and a specification disagree, the specification has already won.',
     ],
   ].filter(([kind]) =>
-    kind === 'idea'
-      ? D.ideas.length
-      : kind === 'question'
-        ? D.questions.length
-        : kind === 'discovery'
-          ? D.discovery.length
-          : D.decisions.some((a) => a.kind === kind),
+    kind === 'question'
+      ? D.questions.length
+      : kind === 'discovery'
+        ? D.discovery.length
+        : D.decisions.some((a) => a.kind === kind),
   )
 
   const search = searchBox('Search every record by title, id or content…', (q) => {
@@ -1184,7 +1552,7 @@ if (views.docs) {
   )
 
   const hits = (...fields) => !state.q || fields.filter(Boolean).join(' ').toLowerCase().includes(state.q)
-  const total = D.decisions.length + D.ideas.length + D.questions.length + D.discovery.length
+  const total = D.decisions.length + D.questions.length + D.discovery.length
 
   function draw() {
     const parts = []
@@ -1192,11 +1560,7 @@ if (views.docs) {
     for (const [kind, heading, lede] of GROUPS) {
       if (state.kind && state.kind !== kind) continue
       let nodes = []
-      if (kind === 'idea') {
-        const list = D.ideas.filter((i) => hits(i.title, i.itch, i.status))
-        shown += list.length
-        nodes = list.length ? [el('div', { class: 'grid two' }, list.map(ideaCard))] : []
-      } else if (kind === 'question') {
+      if (kind === 'question') {
         const list = D.questions.filter((q) => hits(q.topic, q.decided, q.doubt))
         shown += list.length
         nodes = list.length ? [el('div', { class: 'list' }, list.map(questionRow))] : []
@@ -1217,48 +1581,6 @@ if (views.docs) {
     host.replaceChildren(...parts)
   }
   draw()
-
-  // A card that summarises a document and cannot open it is the problem this tab had. Every
-  // card here now leads somewhere: a spec to the tab that renders it whole, everything else
-  // to the same document in the detail panel.
-  function clickable(node, open) {
-    node.setAttribute('tabindex', '0')
-    node.setAttribute('role', 'button')
-    node.classList.add('clickable')
-    node.addEventListener('click', open)
-    node.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        open()
-      }
-    })
-    return node
-  }
-
-  function ideaCard(i) {
-    const dossier = i.discovery && D.discovery.find((t) => t.topic === i.discovery)
-    return clickable(
-      el('div', { class: 'card' }, [
-        el('div', { class: 'toprow' }, [
-          el('span', { class: 'pill ' + i.status, text: i.status }),
-          el('span', { class: 'meta', text: i.date || '' }),
-        ]),
-        el('h3', { html: i.title }),
-        el('p', { text: i.itch }),
-        // Where an idea came from, when it came from somewhere: an idea that grew out of a
-        // dossier is not the same object as one somebody had in the shower, and the reader
-        // deciding whether to take it seriously is exactly who needs to know which it is.
-        dossier ? el('p', { class: 'go', text: 'From discovery: ' + dossier.topic }) : null,
-      ]),
-      () =>
-        openDetail({
-          title: i.title,
-          meta: [i.status, i.date].filter(Boolean),
-          sections: i.sections,
-          nodes: [dossier ? el('p', { class: 'srcrow' }, [el('span', { class: 'src off', text: 'discovery: ' + dossier.path })]) : null, el('p', { class: 'srcrow' }, [srcLink(i.path)])],
-        }),
-    )
-  }
 
   // A dossier's card carries its state, not its material: how much has been folded into a
   // spec, how much is newer than the stamp, and whether two sources disagree. The material
@@ -1418,7 +1740,8 @@ document.body.append(
 
 // Whatever the first tab turns out to be for this repository - Now where sprints are run,
 // the Backlog where they are not.
-select(TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : TABS[0].id)
+if (!openFromHash()) select(TABS[0].id)
+window.addEventListener('hashchange', onHashChange)
 
 /* ---------- staleness: update itself, and only ask when asking is the polite thing ---------- */
 
@@ -1435,7 +1758,8 @@ try {
   const saved = sessionStorage.getItem(RESUME)
   if (saved) {
     sessionStorage.removeItem(RESUME)
-    const { y } = JSON.parse(saved)
+    const { y, rows } = JSON.parse(saved)
+    if (!phone.matches) for (const i of poolItems) if (rows?.includes(i.id) && !expanded.has(i.id)) setExpanded(i, true)
     requestAnimationFrame(() => window.scrollTo({ top: y }))
   }
 } catch {
@@ -1448,12 +1772,14 @@ if (location.protocol !== 'file:' && D.meta.fingerprint) {
 
   const busy = () =>
     dialog.open ||
+    // Only a row being looked at: one left open on another tab is carried over the refresh.
+    (expanded.size > 0 && !phone.matches && !views.backlog.hidden) ||
     document.activeElement?.classList.contains('search') ||
     String(getSelection() || '').length > 0
 
   const refresh = () => {
     try {
-      sessionStorage.setItem(RESUME, JSON.stringify({ y: window.scrollY }))
+      sessionStorage.setItem(RESUME, JSON.stringify({ y: window.scrollY, rows: [...expanded] }))
     } catch {
       /* the scroll position is a nicety, not a reason to skip the refresh */
     }

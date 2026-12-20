@@ -3,8 +3,8 @@
 //
 // Two decision-record streams (ADR technical / BDR business) each keep files on disk and a
 // README table that indexes them by number. Nothing checked the two against each other:
-// following adr-write/bdr-write's numbering step literally minted a second BDR-004 (a
-// duplicate id survived), and separately an Accepted BDR-004 was missing from bdr/README.md's
+// following adr-write/bdr-write's numbering step literally minted a second `BDR-004` (a
+// duplicate id survived), and separately an Accepted `BDR-004` was missing from bdr/README.md's
 // own index - both at self-verify drift 0. This guard closes that gap mechanically:
 //
 //   1. duplicate id       - two files, or two index rows, claim the same stream + number.
@@ -12,21 +12,35 @@
 //   3. index row, no file - a README row cites a file that is not there (renamed, reverted,
 //                            or the row was added before the file was).
 //   4. no reopening signal - a record still on the table, with no usable `## Revisit when`.
+//   5. no confirmation     - an Accepted record with no usable `## Confirmation`.
 //
 // (4) exists because the section ships in both templates, is read by tooling, and was still
 // skipped in half of this repo's own log - including records written the same week the gap
 // was found, so it is not an artifact of old records predating the template. `discovery-digest`
 // greps every record's signal against incoming material, which means a missing section does
 // not fail loudly; it silently narrows that tripwire to whichever records happened to get one.
-// Read for shape, not presence (ADR-048): an empty heading, or the template's own prompt text
+// Read for shape, not presence (standard ADR-048): an empty heading, or the template's own prompt text
 // left in place, is a record with no signal wearing one. Only records that no longer bind
 // (superseded, rejected) are exempt - there is nothing left to reopen. A `Proposed` record is
 // not exempt: naming the signal is part of writing the record, not of accepting it.
 //
+// (5) is narrower on purpose (standard ADR-063): only a record that binds - `Accepted` - has to
+// say how it is kept, because a `Proposed` one may not know yet. Both templates already ask for
+// the section. Useful means an answer, and the templates name the honest one: "review only" or
+// "nothing confirms this yet" passes. What fails is a missing or empty section, the template's
+// prompt left in place, or a placeholder that defers the answer (`TBD`, `-`, `n/a`, `TODO`).
+//
+// (4) and (5) read a heading, and a log written in another language writes that heading in its
+// own language (standard ADR-065). It declares that once, in the stream's own template, on the
+// heading line: `## Kiedy zrewidować <!-- standard: Revisit when -->`. Every record in that
+// folder is then read under the declared heading as well as the English one, and the template's
+// own text under it counts as the prompt left in place. An undeclared translation is still a
+// missing section: the check fails, it never passes for not finding what it reads.
+//
 // Layout-agnostic on purpose: it works against the shipped `adr/` + `bdr/` split (each with
-// its own README, ADR-005) and against a flat `docs/decision-records/` with one README
+// its own README, standard ADR-005) and against a flat `docs/decision-records/` with one README
 // covering both prefixes (this repo's own layout - R5 requires the two streams, never a
-// subfolder shape). Numbering is always per-prefix: ADR-004 and BDR-004 are not the same id.
+// subfolder shape). Numbering is always per-prefix: `ADR-004` and `BDR-004` are not the same id.
 //
 // What this does NOT check: whether the record's *content* is any good, whether `Status` is
 // accurate, or whether prose elsewhere still cites a superseded record (that is
@@ -86,7 +100,7 @@ const streams =
 // tells a bare `BDR-004` row from `ADR-004`, which the number alone cannot.
 const ROW_LINKED = /^\[(?:(ADR|BDR)-)?(\d+)\]\(([^)]+)\)$/i;
 const ROW_BARE = /^(?:(ADR|BDR)-)?(\d+)$/i;
-const ROW_FORMS = "[001](FILE.md), [ADR-001](FILE.md), 001 or ADR-001";
+const ROW_FORMS = "`[001](FILE.md)`, `[ADR-001](FILE.md)`, `001` or `ADR-001`";
 
 // Rows inside an HTML comment or a fenced code block are examples, not index entries. Every
 // other shipped template documents its own row shape that way (the backlog, the sprint file),
@@ -153,9 +167,10 @@ const dupRows = [];
 const fileNoRow = [];
 const rowNoFile = [];
 const noSignal = [];
+const noConfirmation = [];
 
 // A record that no longer binds has nothing to reopen. Anchored at the start of the status
-// value: "Accepted (2026-07-22) - supersedes ADR-013" is an ACCEPTED record that supersedes
+// value: `Accepted (2026-07-22) - supersedes ADR-013` is an ACCEPTED record that supersedes
 // another one, and a substring match would have exempted it for containing the word.
 const EXEMPT_STATUS = /^\s*(superseded|rejected|deprecated|withdrawn)/i;
 // The prompts shipped in adr/_template.md and bdr/_template.md - they differ, so both are
@@ -165,6 +180,55 @@ const TEMPLATE_PROMPTS = [
   "The concrete signal that would invalidate this decision",
   "The business signal that would reopen this",
 ];
+// Both templates open the section with the same sentence.
+const CONFIRMATION_PROMPTS = ["How compliance with this decision is verified in practice"];
+// Anchored like EXEMPT_STATUS, after emphasis: `**Accepted - one gateway**` is Accepted.
+const BINDING_STATUS = /^\s*accepted\b/i;
+// The whole body, once emphasis and trailing punctuation are off, is one of these.
+const PLACEHOLDER =
+  /^(?:tbd|tbc|tba|todo|tk|n\/?a|-+|\.{3}|…|\?+|to be (?:decided|determined|defined|confirmed|added)|later|pending)$/i;
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A `##` section, or a `###` one where MADR nests it (`### Confirmation` under the outcome). A
+// comment on the heading line is not part of the title: a record copied from a template that
+// declares its heading carries the declaration along.
+const sectionBody = (text, title, levels = "##") => {
+  const heading = new RegExp(`^(${levels})\\s+${escapeRe(title)}\\s*(?:<!--.*?-->\\s*)?$`, "m").exec(text);
+  if (!heading) return null;
+  // Body runs to the next heading of the same or a higher level. HTML comments are guidance,
+  // not content.
+  const rest = text.slice(heading.index + heading[0].length);
+  const next = new RegExp(`^#{1,${heading[1].length}}\\s`, "m").exec(rest);
+  return (next ? rest.slice(0, next.index) : rest).replace(/<!--[\s\S]*?-->/g, "").trim();
+};
+const firstSection = (text, titles, levels) => {
+  for (const title of titles) {
+    const body = sectionBody(text, title, levels);
+    if (body !== null) return body;
+  }
+  return null;
+};
+const unemphasised = (s) => s.replace(/[*_`]/g, "").trim();
+
+// The headings a stream's templates declare for the two required sections, and the first line
+// of each template's text under them - that stream's prompt. A template is `_template.md`, or
+// `_template-<stream>.md` in a flat log carrying both streams.
+const DECLARED = /^#{2,3}\s+(.+?)\s*<!--\s*standard:\s*(revisit when|confirmation)\s*-->\s*$/gim;
+const localHeadings = (dir) => {
+  const found = { revisit: [], confirmation: [], revisitPrompts: [], confirmationPrompts: [] };
+  for (const name of readdirSync(dir).filter((e) => /^_template(?:-[\w-]+)?\.md$/i.test(e))) {
+    const text = readFileSync(join(dir, name), "utf8");
+    for (const [, title, section] of text.matchAll(DECLARED)) {
+      const key = section.toLowerCase() === "revisit when" ? "revisit" : "confirmation";
+      found[key].push(title);
+      // Only a line of several words is distinctive enough to be read as a prompt.
+      const first = (sectionBody(text, title, "###?") ?? "").split("\n").map((l) => l.trim()).find(Boolean);
+      if (first && first.split(/\s+/).length >= 3) found[`${key}Prompts`].push(first);
+    }
+  }
+  return found;
+};
+const named = (titles) => titles.map((t) => `\`## ${t}\``).join(" or ");
 
 for (const { dir, prefixes } of streams) {
   const readme = join(dir, "README.md");
@@ -175,7 +239,7 @@ for (const { dir, prefixes } of streams) {
     continue;
   }
 
-  // files on disk, grouped by "prefix-number" so ADR-004 and BDR-004 never collide.
+  // files on disk, grouped by "prefix-number" so `ADR-004` and `BDR-004` never collide.
   const byKey = new Map(); // "ADR-4" -> [filename, ...]
   for (const name of filesIn(dir)) {
     const [, prefix, numStr] = FILE_RE.exec(name);
@@ -217,25 +281,37 @@ for (const { dir, prefixes } of streams) {
     for (const row of rs) rowNoFile.push({ dir, key, row });
   }
 
+  const local = localHeadings(dir);
+  const revisitTitles = ["Revisit when", ...local.revisit];
+  const confirmationTitles = ["Confirmation", "Compliance", ...local.confirmation];
+  const revisitPrompts = [...TEMPLATE_PROMPTS, ...local.revisitPrompts];
+  const confirmationPrompts = [...CONFIRMATION_PROMPTS, ...local.confirmationPrompts];
   for (const names of byKey.values()) {
     for (const name of names) {
       const text = readFileSync(join(dir, name), "utf8");
-      const status = /^\|\s*\*\*Status\*\*\s*\|([^|]*)\|/m.exec(text)?.[1] ?? "";
+      // The shipped templates put Status in a table; MADR-style records put it in front matter.
+      const status =
+        /^\|\s*\*\*Status\*\*\s*\|([^|]*)\|/m.exec(text)?.[1] ??
+        /^status:\s*["']?(.+?)["']?\s*$/m.exec(/^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "")?.[1] ??
+        "";
       if (EXEMPT_STATUS.test(status)) continue;
-      const heading = /^##\s+Revisit when\s*$/m.exec(text);
-      if (!heading) {
-        noSignal.push({ dir, name, why: "has no `## Revisit when` section" });
-        continue;
-      }
-      // Body runs to the next heading of the same level. HTML comments are guidance, not content.
-      const body = text
-        .slice(heading.index + heading[0].length)
-        .split(/^## /m)[0]
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .trim();
-      if (!body) noSignal.push({ dir, name, why: "has an empty `## Revisit when` section" });
-      else if (TEMPLATE_PROMPTS.some((prompt) => body.includes(prompt)))
+      const signal = firstSection(text, revisitTitles, "##");
+      if (signal === null) noSignal.push({ dir, name, why: `has no ${named(revisitTitles)} section` });
+      else if (!signal) noSignal.push({ dir, name, why: "has an empty `## Revisit when` section" });
+      else if (revisitPrompts.some((prompt) => signal.includes(prompt)))
         noSignal.push({ dir, name, why: "still carries the template's prompt text under `## Revisit when`" });
+
+      if (!BINDING_STATUS.test(unemphasised(status))) continue;
+      // `Compliance` is the same section under the name some MADR-derived logs use.
+      const confirmation = firstSection(text, confirmationTitles, "###?");
+      const answer = unemphasised(confirmation ?? "");
+      if (confirmation === null)
+        noConfirmation.push({ dir, name, why: `has no ${named(["Confirmation", ...local.confirmation])} section` });
+      else if (!answer) noConfirmation.push({ dir, name, why: "has an empty `## Confirmation` section" });
+      else if (confirmationPrompts.some((prompt) => confirmation.includes(prompt)))
+        noConfirmation.push({ dir, name, why: "still carries the template's prompt text under `## Confirmation`" });
+      else if (PLACEHOLDER.test(answer) || PLACEHOLDER.test(answer.replace(/[.!:]+$/, "")))
+        noConfirmation.push({ dir, name, why: `answers \`## Confirmation\` with the placeholder "${answer}"` });
     }
   }
 }
@@ -270,11 +346,28 @@ if (noSignal.length) {
     "     Where a decision is structural and genuinely has no such signal, say that in the section: an honest 'nothing",
   );
   console.error(
-    "     reopens this except X' is a real answer, an invented threshold is not. Superseded and rejected records are exempt.)",
+    "     reopens this except X' is a real answer, an invented threshold is not. Superseded and rejected records are exempt.",
   );
+  console.error(
+    "     A log that writes the section under a heading in its own language declares it once, on that heading in the folder's",
+  );
+  console.error("     _template.md: `## <your heading> <!-- standard: Revisit when -->`.)");
 }
 
-problems += dupFiles.length + dupRows.length + fileNoRow.length + rowNoFile.length + noSignal.length;
+if (noConfirmation.length) {
+  console.error("\ndecision-records-check: accepted record that does not say how it is kept:");
+  for (const { dir, name, why } of noConfirmation) console.error(`  - ${dir}/${name} ${why}`);
+  console.error(
+    "    (name what verifies compliance - a guard, a test, a CI check, a review step, the spec it changes. Where nothing",
+  );
+  console.error(
+    "     does yet, say so plainly: 'review only' or 'nothing confirms this yet' is a real answer, a placeholder is not.",
+  );
+  console.error("     Only Accepted records are checked. A heading in the log's own language is declared on that heading in the");
+  console.error("     folder's _template.md: `## <your heading> <!-- standard: Confirmation -->`.)");
+}
+
+problems += dupFiles.length + dupRows.length + fileNoRow.length + rowNoFile.length + noSignal.length + noConfirmation.length;
 
 if (!problems) {
   console.log(`decision-records-check: OK (${checked} record(s), index and directory agree)`);

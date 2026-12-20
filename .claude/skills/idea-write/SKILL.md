@@ -7,7 +7,7 @@ description: Use when someone floats something that might never ship - "what if 
 
 Someone is thinking out loud about something that might never happen. This gives that
 first-class treatment - captured in the repo, not lost in chat - **without** pretending a
-decision was made (R14, ADR-010). `adr-write` and `bdr-write` both refuse to write a record
+decision was made (R14, standard ADR-010). `adr-write` and `bdr-write` both refuse to write a record
 for a maybe and point here instead; this is the skill that actually catches it.
 
 ## Is it an idea at all?
@@ -17,7 +17,7 @@ telling you what was decided, not what they are wondering about, route there ins
 so.
 
 **A topic already accumulating real material** - meeting notes, mails, findings whose
-provenance matters - is discovery, not an idea (`discovery-digest`, ADR-024). An idea is one
+provenance matters - is discovery, not an idea (`discovery-digest`, standard ADR-024). An idea is one
 person's (or one conversation's) speculation; the moment it is being actively investigated
 with sourced material, it graduates to a dossier even before anyone approves anything.
 
@@ -33,9 +33,9 @@ still just a maybe?"
 2. **Copy `docs/ideas/_template.md`** to `docs/ideas/<slug>.md`. Fill it from what the user
    said:
    - **The itch** - the problem or opportunity, one paragraph, plain language.
-   - **For whom** - name the persona(s) from `docs/personas.md` this would serve. An idea
-     that serves no persona is parked, not explored (ADR-006) - say so rather than filing it
-     anyway.
+   - **For whom** - name the role(s) from `docs/roles.md` this would serve, and the mode
+     where it matters. An idea that serves no role is parked, not explored (standard ADR-064)
+     - say so rather than filing it anyway.
    - **Provisional shape** - whatever the idea needs: business model, UX sketch, technical
      approach, pricing. Speculation is welcome here and nowhere else in the repo; nothing in
      this section is a decision.
@@ -46,7 +46,7 @@ still just a maybe?"
 
 ## Moving it along
 
-The statuses are the whole lifecycle (ADR-010): `idea -> exploring -> approved | parked |
+The statuses are the whole lifecycle (standard ADR-010): `idea -> exploring -> approved | parked |
 dropped`, and `approved` graduates into `graduated`.
 
 - **`idea -> exploring`**: someone is actively working the open questions, not just holding
@@ -90,7 +90,7 @@ considered and what happened to it - that is the value, not the idea itself.
 ## Done When
 
 - [ ] `docs/ideas/<slug>.md` exists, filled from what the user actually said
-- [ ] `For whom` names a real persona, or the idea is marked `parked` instead
+- [ ] `For whom` names a real role, or the idea is marked `parked` instead
 - [ ] `Status` reflects where it actually is, dated
 - [ ] On approval: backlog intent + the spec change (the existing capability's spec where
       one owns the behaviour, a new capability only where none does) + any records exist,
