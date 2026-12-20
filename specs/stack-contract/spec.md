@@ -110,12 +110,16 @@ behind the one-drift-number promise in Success metric above.
 
 ## Open questions
 
-- **This repository cannot satisfy its own stack manifest, and that is not yet decided
-  either way.** The entries describe a repository that *consumes* the stack - `biome.json`,
-  `tsconfig.base.json` and `pnpm-workspace.yaml` at the repository root - while this
-  repository *publishes* it and ships those files inside
-  [`starter/`](../../starter). Measured: with both manifests present, the three entries fail
-  and the `stack-check-all` guard fails with `ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND`, because
-  the guard runs `pnpm check:all` at a root that has no `package.json`. The manifest schema
-  has no notion of publisher versus consumer, and the guard cannot be excepted by design. The
-  options are recorded in the backlog rather than guessed at here.
+- **This repository publishes the stack, so its own `stack-check-all` never runs here.**
+  The three consumer-shaped file entries (`biome.json`, `tsconfig.base.json`,
+  `pnpm-workspace.yaml` at the root) are settled: each is excepted in
+  `standard.manifest.json`, naming the `starter/` copy that ships, and kept out of
+  `stack.manifest.json` so the exception does not travel to adopters. The guard is reported
+  `NOT RUN` rather than drift, because its `requires` names a root `node_modules` and the root
+  has no `package.json` for an install to create one - `pnpm check:all` there answers
+  `Command "check:all" not found` and exits 1. Measured 2026-12-20 in an adopter's layout
+  instead (this tree with `starter/` unpacked at the root, then `pnpm install
+  --frozen-lockfile`): the guard ran and passed. Still open: whether that permanent `NOT RUN`
+  line belongs in this repository's verdict, given that the boot workflow is meant to run the
+  same `pnpm check:all` against `starter/` on every change - and on 2026-12-20 that workflow
+  was disabled by GitHub for inactivity, so nothing was running it.
