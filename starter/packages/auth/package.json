@@ -17,7 +17,7 @@
     "check:format": "biome format ."
   },
   "dependencies": {
-    "better-auth": "1.7.21"
+    "better-auth": "1.7.30"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
