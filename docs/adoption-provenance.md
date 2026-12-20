@@ -43,6 +43,7 @@ which as `scope`.
 | `adopt.profile` | human | Łukasz | 2026-12-20 | `standard.manifest.json` keeps `"profile": "core"` | - |
 | `adopt.stack` | pending | - | - | - | - |
 | `adopt.intent` | human | Łukasz | 2026-09-03 | migrate everything applicable; consumer-shaped stack-manifest entries declined by design, not left unfinished | `SELF-1` |
+| `adopt.delegate` | pending | - | - | - | - |
 | `adopt.evidence` | pending | - | - | - | - |
 | `adopt.continue` | pending | - | - | - | - |
 | `adopt.existing-material` | pending | - | - | - | - |
