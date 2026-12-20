@@ -39,5 +39,9 @@ export default defineConfig({
         url: "http://127.0.0.1:3000",
         reuseExistingServer: !isCI,
         timeout: 180_000,
+        // Playwright's default SIGKILL stops turbo alone: turbo runs each dev task in its own
+        // process group, so web and api would keep :3000/:4000 and the next local run would
+        // reuse them. SIGTERM lets turbo stop them first.
+        gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       },
 });
