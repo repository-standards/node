@@ -25,7 +25,7 @@ the step lands; that is the migration's visible state, not a way around the chec
 | `docker-compose.test.yml` | ephemeral real dependencies for integration/e2e - not mocks | copy as-is &middot; optional |
 | `perf/` | local Lighthouse perf-budget runner - report-only, committed baseline + dated history, no external upload; edit config.mjs routes | copy as-is &middot; optional |
 | `scripts/perf-budget.sh` | local perf env prep (seed/build/start) - copy, then adapt its SEED/BUILD/START hooks to your stack | copy as-is &middot; optional |
-| `renovate.json` | dependency updates as reviewed diffs, riding the same 7-day cooldown | merge into yours &middot; optional |
+| `renovate.json` | dependency updates as reviewed diffs, riding the same 7-day cooldown - and `.standards-version`, proposed as its own PR when the core tags a newer version | merge into yours &middot; optional |
 | `.github/workflows/ci.yml` | hardened least-privilege CI template | merge into yours &middot; optional |
 | `.github/workflows/e2e.yml` | the e2e tier in CI, against the docker test stack | merge into yours &middot; optional |
 
