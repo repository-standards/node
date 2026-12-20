@@ -39,16 +39,20 @@ number across both. These are what it runs here:
 | `pnpm check:all` | format + types + lint green - the stack's own quality gate counted in the same drift number |
 | the manifest's `requiredKeys` on `pnpm-workspace.yaml` | the supply-chain policy block (release-age cooldown, save-exact, no unreviewed lifecycle scripts) survived the merge, not just the file - the engine reads the three keys directly, no pnpm on PATH required |
 
-Only `check:all` needs pnpm on PATH, and needs more than that to pass rather than fail
-opaquely: this repo's dependencies already installed (`pnpm install` - the full tree, no
-partial shortcut, network required at least once). It is a real toolchain run - format,
-types, lint against the actual code - not something a config-file read could substitute
-for, unlike the guard above it. Without pnpm on PATH the guard now says so explicitly
-("pnpm not on PATH...") rather than failing with a bare shell `command not found` that
-reads identically to a real lint failure in the drift report. Layer 1's own prerequisites
-page (`docs/method/prerequisites.md` in the core repo) lists what every guard needs
-generically (Node, git, bash, jq); this is this stack's addition to that same table, and
-nothing here names it yet.
+## What has to be installed for those checks to run
+
+Layer 1's [prerequisites page](https://github.com/repository-standards/core/blob/main/docs/method/prerequisites.md)
+lists what every guard needs: Node, git, bash and jq. This stack adds two rows to that
+table, both for `check:all` alone. The `requiredKeys` check reads the three keys directly
+and needs neither.
+
+| Tool | Why | Without it |
+|---|---|---|
+| **pnpm** on `PATH` | `stack-check-all` runs `pnpm check:all`: format, types and lint against the actual code, a real toolchain run that no config-file read can stand in for | the guard is reported `NOT RUN` ("pnpm is not on PATH"), counted as neither drift nor adoption, and named in the verdict |
+| **a completed `pnpm install`** at the repository root - the full tree, network required at least once | every workspace package's dependencies have to be present for the types and lint passes to mean anything, so no partial install satisfies it | the guard is reported `NOT RUN` ("node_modules is absent from this repo"). Only the directory's presence is checked: an install interrupted halfway leaves `node_modules` behind, the guard runs, and its failure counts as drift |
+
+That is a materially larger ask than the core's four tools. The core's set is installed once
+per machine; this one is per checkout, and the first run needs the network.
 
 ## What is not here
 
