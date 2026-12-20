@@ -49,14 +49,14 @@ which as `scope`.
 | `adopt.records` | pending | - | - | - | - |
 | `adopt.personas` | human | Łukasz | 2026-12-20 | `docs/roles.md` - the five roles confirmed, names unchanged | - |
 | `adopt.tracker` | human | Łukasz | 2026-09-03 | `backlog.md` stays the only tracker | - |
-| `adopt.backlog` | provisional | agent | 2026-09-03 | `backlog.md`, no attribution column | `SELF-9` |
+| `adopt.backlog` | provisional | agent | 2026-12-20 | `backlog.md`, each row names the role that must act; chosen by the agent at Łukasz's request | `SELF-10` |
 | `adopt.guards` | pending | - | - | - | - |
 | `adopt.commit-plan` | pending | - | - | - | - |
 | `green.product` | pending | - | - | - | - |
 | `green.conventions` | pending | - | - | - | - |
 | `green.stack` | human | Łukasz | 2026-12-20 | `stack.manifest.json` unchanged, `"profile": "core"` | - |
-| `spec.scope` | provisional | agent | 2026-09-03 | `specs/stack-contract/spec.md` Scope section carried forward unchanged; this run only added the missing Interface contracts section | `SELF-10` |
-| `spec.acceptance` | provisional | agent | 2026-09-03 | `specs/stack-contract/spec.md` Acceptance criteria carried forward unchanged | `SELF-10` |
+| `spec.scope` | provisional | agent | 2026-12-20 | `specs/stack-contract/spec.md` Scope checked and kept; `specs/adoption-path/spec.md` and `specs/reference-implementation/spec.md` gained rules inside their existing scope | `SELF-10` |
+| `spec.acceptance` | provisional | agent | 2026-12-20 | `specs/stack-contract/spec.md` Acceptance criteria checked against a throwaway adopter and kept; those of `specs/adoption-path/spec.md` and `specs/reference-implementation/spec.md` drafted | `SELF-10` |
 | `spec.unknowns` | pending | - | - | - | - |
 | `discover.materials` | pending | - | - | - | - |
 | `discover.decisions` | pending | - | - | - | - |

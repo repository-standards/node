@@ -28,7 +28,8 @@ works belongs there, not here.
 
 A change to what the tree ships **moves the version** and the boot pulse must stay green -
 that run is what makes "boot-verified" a fact rather than a slogan. If your change cannot
-be proven by it, say what would prove it instead.
+be proven by it, say what would prove it instead. How long a red pulse may last, and what it
+costs, is in the [reference implementation spec](specs/reference-implementation/spec.md).
 
 Pull requests sit on `main` and land by rebase, so each commit is published on its own and
 needs a message that stands alone.
