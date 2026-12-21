@@ -48,6 +48,13 @@ document asserts, the document changes in the same change:
 The reference implementation has a heartbeat. A red weekly boot is a claim this repository
 can no longer make, not a flaky run to retry.
 
+This repository's own adoption of the core moves by `update-to-latest`, which applies the
+delta since `provenanceCommit` and ends at `node scripts/self-verify.mjs` drift 0. New core
+versions are announced only through the `@repositorystandards/core` npm package, pinned
+exactly, with `npx repository-standards check` in CI: the dependency bot's bump PR stays red
+until `update-to-latest` runs on that branch - never merge a bare bump. That pin is not wired
+here yet (`SELF-13`), and until it is nothing announces a new core version.
+
 ## Volunteer, don't wait to be asked
 
 Finish the whole task rather than the part that was named. If a change leaves something

@@ -53,6 +53,7 @@ which as `scope`.
 | `adopt.backlog` | provisional | agent | 2026-12-20 | `backlog.md`, each row names the role that must act; chosen by the agent at Łukasz's request | `SELF-10` |
 | `adopt.guards` | pending | - | - | - | - |
 | `adopt.commit-plan` | pending | - | - | - | - |
+| `adopt.tracking` | provisional | agent | 2026-12-21 | the recommended answer, pin `@repositorystandards/core` as an exact devDependency with `npx repository-standards check` in CI; not wired yet, because core 1.0.38 is not on npm | `SELF-13` |
 | `green.product` | pending | - | - | - | - |
 | `green.conventions` | pending | - | - | - | - |
 | `green.stack` | human | Łukasz | 2026-12-20 | `stack.manifest.json` unchanged, `"profile": "core"` | - |
