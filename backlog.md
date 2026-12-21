@@ -22,6 +22,7 @@ Technology picks do not belong here. A pick that should change is a change to
 | SELF-9 | Confirm backlog row attribution style | product | The elicitation ledger's `adopt.backlog` point asks whether rows should name a role, a person, or nothing. The question that got answered instead was a different one - where the backlog physically lives, not how a row is attributed - so this repository's rows keep the pattern already in use (no owner/role column, matching every row here) as a default, not a confirmed choice | either the current pattern is confirmed as intentional, or rows start naming a role per the standard's own recommended default. Landed: each row names the role that must act, the standard's default. The agent chose it at the owner's request, so the ledger row stays provisional under `SELF-10` | done |
 | SELF-10 | Read the answers the agent gave in the owner's place | architect | On 2026-12-20 the owner asked the agent to settle the open decisions, so nobody has read the results as their own. Three ledger points rest on it: `adopt.backlog` (each row names the role that must act), `spec.scope` and `spec.acceptance`. For `specs/stack-contract/spec.md`, four of the five acceptance criteria were run against a throwaway adopter and held. The fifth, the update delta, was only read against the update skill, which says the same | a person confirms or changes the rules in the three specs and the row attribution, the `[NEEDS REVIEW]` lines come out, and the ledger rows move to `human` | todo |
 | SELF-11 | Give the manifest a way to say "this path, or one per workspace package" | architect | `vitest.config.ts` is now optional because the schema cannot express where a monorepo really configures the test tiers: `required: true` manufactured drift for a repository that satisfies DECISIONS#9 in nineteen places instead of one, and `altPaths` takes literal paths, not globs. Optional is the honest reading of a check the schema cannot make, but it also stops asking - a repository with no tiers anywhere now passes the same way. The expressiveness is the core's (`scripts/self-verify.mjs` and the manifest schema), so this is a request to make there, not a change to make here | the core's manifest can express a per-package satisfying path, or records that it will not; if it can, this entry goes back to required with that spelling | todo |
+| SELF-12 | Read the npm package decision the agent made in the owner's place | architect | On 2026-12-21 the owner delegated the npm package work overnight, so [ADR-002](docs/decision-records/adr/ADR-002-npm-package-is-a-notification-not-an-installer.md) and the ledger's `adopt.records` answer were written by the agent: the package as a notification, its tarball contents and the guard skip. Before the first, manual publish the version has to be cut: `main` carries changes since 0.3.1 that were never released, so publishing `VERSION` as it stands would label them 0.3.1 - the cut moves `VERSION`, `stack.manifest.json`'s `version` and the tag in `site/index.html` together. One follow-up belongs to the core: a `requires` kind for a missing script would report the skip as `NOT RUN` rather than a pass | a person accepts or changes ADR-002, its `[NEEDS REVIEW]` line comes out with `Status: Accepted`, the `adopt.records` row moves to `human`, and the first version is cut and published | todo |
 
 ## Alignment scope
 
@@ -34,9 +35,9 @@ stale.
 architecture decisions ........ 0
 process & policy ............... 0
 engine gaps ..................... 2
-elicitation confirmations ...... 1
+elicitation confirmations ...... 2
 
-3 tasks to full alignment
+4 tasks to full alignment
 ```
 
 | # | Item | Owner role |
@@ -44,3 +45,4 @@ elicitation confirmations ...... 1
 | 1 | SELF-2 - make the stack manifest visible without waiting on the core manifest | architect |
 | 2 | SELF-10 - read the answers the agent gave in the owner's place | architect |
 | 3 | SELF-11 - give the manifest a way to say "this path, or one per workspace package" (the core's to build) | architect |
+| 4 | SELF-12 - read the npm package decision the agent made in the owner's place | architect |

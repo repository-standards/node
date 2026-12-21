@@ -7,7 +7,8 @@ everything else rather than repeating it.
 
 This is the **stack layer** of Repository Standards - the Node and TypeScript picks and a
 reference implementation that a CI run boots. It is decisions and files. Nothing here has a
-version another project resolves, and nothing here decides method: how work is specified,
+version another project's code resolves - the npm package announces a version, it is not a
+dependency (ADR-002) - and nothing here decides method: how work is specified,
 recorded and verified is Layer 1's business, adopted here by reference.
 
 Two audiences, and they want opposite things. A reader is comparing these picks against their

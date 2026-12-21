@@ -13,7 +13,10 @@
   ],
   "stack-contract": [
     "stack.manifest.json",
-    "SHIPPED.md"
+    "SHIPPED.md",
+    "package.json",
+    "bin/**",
+    ".github/workflows/npm-publish.yml"
   ],
   "$unclaimed": [
     "README.md",
