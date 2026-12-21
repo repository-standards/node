@@ -47,7 +47,7 @@ which as `scope`.
 | `adopt.evidence` | pending | - | - | - | - |
 | `adopt.continue` | pending | - | - | - | - |
 | `adopt.existing-material` | pending | - | - | - | - |
-| `adopt.records` | provisional | agent | 2026-12-21 | ADR-001 kept as it stands; new records drafted by the agent as `Proposed` with a `[NEEDS REVIEW]` line for a person to check - first one ADR-002, written while the owner delegated decisions overnight | `SELF-12` |
+| `adopt.records` | human | Łukasz | 2026-12-21 | ADR-001 kept as it stands; a record the agent drafts lands `Proposed` with a `[NEEDS REVIEW]` line until a person reads it - ADR-002, drafted while the owner delegated decisions overnight, read and accepted by Łukasz | - |
 | `adopt.personas` | human | Łukasz | 2026-12-20 | `docs/roles.md` - the five roles confirmed, names unchanged | - |
 | `adopt.tracker` | human | Łukasz | 2026-09-03 | `backlog.md` stays the only tracker | - |
 | `adopt.backlog` | provisional | agent | 2026-12-20 | `backlog.md`, each row names the role that must act; chosen by the agent at Łukasz's request | `SELF-10` |
