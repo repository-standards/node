@@ -45,9 +45,10 @@
     },
     {
       "path": "vitest.config.ts",
-      "purpose": "unit and integration tiers as separate Vitest projects - the tiers are the requirement, not the path: a workspace whose packages each configure them satisfies it there, and a root projects config on top of those runs every suite twice, so this entry is optional rather than drift for that shape",
+      "altPaths": ["packages/*/vitest.config.ts", "apps/*/vitest.config.ts"],
+      "purpose": "unit and integration tiers as separate Vitest projects - the tiers are the requirement, not the path: a workspace whose packages each configure them satisfies it in a package (altPaths), and a root projects config on top of those runs every suite twice",
       "adapt": "merge",
-      "required": false,
+      "required": true,
       "profile": "core",
       "rule": "DECISIONS#9"
     },
