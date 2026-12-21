@@ -3,6 +3,6 @@
   "private": true,
   "description": "This repository tracking the core as an adopter (standard ADR-068). Kept apart from the root package.json, which is the published @repositorystandards/node.",
   "devDependencies": {
-    "@repositorystandards/core": "1.0.43"
+    "@repositorystandards/core": "1.0.45"
   }
 }
