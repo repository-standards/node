@@ -20,8 +20,16 @@
      A repo that has closed nothing does not need this file - delete it until the first row
      moves, and the guard skips itself in the meantime. -->
 
-## <version> - <YYYY-MM-DD>
+## 0.4.0 - 2026-12-21
 
 | id | title | type | where |
 |---|---|---|---|
-| `<PAY-3>` | `<what the row was>` | `task` | `<docs/decision-records/ADR-012-....md>` |
+| `SELF-1` | Decide how a stack repository satisfies its own stack manifest | task | [`standard.manifest.json`](../standard.manifest.json) - the four `kind: "file"` exceptions naming `starter/<path>` |
+| `SELF-3` | Name this stack's own prerequisites where a reader will find them | task | [`SHIPPED.md`](../SHIPPED.md) - the prerequisites table |
+| `SELF-4` | Decide what a red heartbeat costs | task | [`specs/reference-implementation/spec.md`](../specs/reference-implementation/spec.md) - 14 days, then the claim comes down |
+| `SELF-7` | Declare the `check:all` guard's prerequisites once the core supports them | task | [`stack.manifest.json`](../stack.manifest.json) - the `stack-check-all` guard's `requires` |
+| `SELF-6` | The summary table and the numbered sections disagree about what the picks are | task | [`docs/facts.json`](facts.json) and the summary table in [`DECISIONS.md`](../DECISIONS.md) |
+| `SELF-5` | Say what a partial adoption's resting state is | task | [`specs/adoption-path/spec.md`](../specs/adoption-path/spec.md) and [`ADAPTING.md`](../ADAPTING.md) - finished means drift 0 |
+| `SELF-8` | Decide this repository's manifest profile - `core` or `scale` | task | [`docs/adoption-provenance.md`](adoption-provenance.md) - the profile row, `core` confirmed |
+| `SELF-9` | Confirm backlog row attribution style | task | [`docs/adoption-provenance.md`](adoption-provenance.md) - the backlog-attribution row |
+| `SELF-12` | Cut the first version and publish `@repositorystandards/node` | task | [ADR-002](decision-records/adr/ADR-002-npm-package-is-a-notification-not-an-installer.md), accepted; the cut is [`VERSION`](../VERSION) 0.4.0 |
