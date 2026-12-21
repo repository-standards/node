@@ -12,6 +12,8 @@ exists to make unnecessary.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-21
+
 ### An adopter's copy of this manifest says which tree it came from (2026-09-04)
 
 `stack.manifest.json` gains `provenanceCommit`, shipping `null`, written into the adopting
