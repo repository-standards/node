@@ -72,6 +72,9 @@ against, and the escape hatch - the condition that would make a reader right to 
   failure this coupling exists to prevent.
 - An axis this repository declines to decide is recorded as declined, with the reason, rather
   than omitted. Silence reads as an oversight; a recorded refusal reads as a decision.
+- How an adopter hears about a new version of the standard is part of the dependency-updates
+  pick (#12), not a separate mechanism: the `@repositorystandards/*` packages ride the same
+  bot as every other devDependency, in a PR of their own.
 
 ## Open questions
 
