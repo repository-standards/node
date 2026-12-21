@@ -1,7 +1,7 @@
 {
   "name": "@repositorystandards/node",
   "version": "0.0.0",
-  "description": "Repository Standards - the Node/TypeScript stack layer. A new version is never just a bump: the repo's agent must run update-to-latest to apply the stack's delta, and `repository-standards-node check` fails until it has",
+  "description": "Node/TypeScript picks for Repository Standards - Next.js + Fastify starter, every choice recorded. A new version is never just a bump: the repo's agent must run update-to-latest to apply the stack's delta, and `repository-standards-node check` fails until it has",
   "license": "MIT",
   "homepage": "https://repositorystandards.com/node/",
   "repository": {
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/repository-standards/node.git"
   },
   "bugs": "https://github.com/repository-standards/node/issues",
-  "keywords": ["repository-standards", "agents", "node", "typescript", "stack", "standards", "conventions"],
+  "keywords": ["repository-standards", "agents", "node", "typescript", "stack", "single-source-of-truth", "decision-records"],
   "type": "module",
   "bin": {
     "repository-standards-node": "bin/repository-standards-node.mjs"
