@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   spec-guard:
-    # Two spec-policy gates (dependency-free, node + git only, no install):
+    # Two spec-policy gates (dependency-free, node + git only):
     #  - structure: no ticket-numbered spec paths (specs/<capability>/, not NNN-*)
     #  - coupling: a mapped capability's code changed without touching its spec
     permissions:
@@ -36,12 +36,19 @@ jobs:
           # right for. If your repo does carry `.nvmrc`, swapping this back for
           # `node-version-file` is a good local adaptation (this entry is merge-class).
           node-version: "24.18.0"
-          # This job installs no package manager; do not try to restore its cache.
+          # One small npm install below; not worth a cache.
           package-manager-cache: false
       - name: Self-verify (standard compliance)
         # .standards-version pin + core skeleton + structure guard (static, whole-repo).
         # Needs no diff, so it is the same check on a push and on a pull request.
         run: node scripts/self-verify.mjs
+      - name: Core package matches .standards-version
+        # Local adaptation: the only install in this job. Red on a dependency bot's core bump
+        # until update-to-latest has run on that branch (standard ADR-068).
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/standards --ignore-scripts --no-audit --no-fund
+          tools/standards/node_modules/.bin/repository-standards check
       - name: Spec structure guard
         # A pull request has a base branch to diff against. A push does not, so the whole
         # tree is checked instead - stricter, and the only reading that means anything on

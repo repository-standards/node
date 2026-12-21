@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # The only channel that announces a new core version (standard ADR-068). The bump PR
+  # stays red on `repository-standards check` until update-to-latest runs on its branch.
+  - package-ecosystem: npm
+    directory: /tools/standards
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: "@repositorystandards/core"
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore(standards)

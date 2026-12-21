@@ -52,8 +52,9 @@ This repository's own adoption of the core moves by `update-to-latest`, which ap
 delta since `provenanceCommit` and ends at `node scripts/self-verify.mjs` drift 0. New core
 versions are announced only through the `@repositorystandards/core` npm package, pinned
 exactly, with `npx repository-standards check` in CI: the dependency bot's bump PR stays red
-until `update-to-latest` runs on that branch - never merge a bare bump. That pin is not wired
-here yet (`SELF-13`), and until it is nothing announces a new core version.
+until `update-to-latest` runs on that branch - never merge a bare bump. Here the pin is a
+devDependency in `tools/standards/package.json` (the root one is the published package),
+Dependabot opens the bump, and the check is a step in `spec-guard.yml`.
 
 ## Volunteer, don't wait to be asked
 
