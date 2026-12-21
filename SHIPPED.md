@@ -25,7 +25,7 @@ the step lands; that is the migration's visible state, not a way around the chec
 | `docker-compose.test.yml` | ephemeral real dependencies for integration/e2e - not mocks | copy as-is &middot; optional |
 | `perf/` | local Lighthouse perf-budget runner - report-only, committed baseline + dated history, no external upload; edit config.mjs routes | copy as-is &middot; optional |
 | `scripts/perf-budget.sh` | local perf env prep (seed/build/start) - copy, then adapt its SEED/BUILD/START hooks to your stack | copy as-is &middot; optional |
-| `renovate.json` | dependency updates as reviewed diffs, riding the same 7-day cooldown - and `.standards-version`, proposed as its own PR when the core tags a newer version | merge into yours &middot; optional |
+| `renovate.json` | dependency updates as reviewed diffs, riding the same 7-day cooldown - and the pinned `@repositorystandards/*` packages, bumped in a PR of their own | merge into yours &middot; optional |
 | `.github/workflows/ci.yml` | hardened least-privilege CI template | merge into yours &middot; optional |
 | `.github/workflows/e2e.yml` | the e2e tier in CI, against the docker test stack | merge into yours &middot; optional |
 
@@ -56,23 +56,46 @@ per machine; this one is per checkout, and the first run needs the network.
 
 ## Staying current
 
-This layer is published to npm as `@repositorystandards/node`. The package is a
-**notification, not an installer**: installing or bumping it changes nothing in your
-repository, and a new version is never just a bump - it always means running the stack
-update.
+Adopting needs no npm: the agent reads the standard and this layer and adapts your
+repository, and that stays true. **Tracking new versions goes through npm, and only through
+npm.** The standard is distributed as two packages - `@repositorystandards/core` for the
+standard itself and `@repositorystandards/node` for this layer. Each is a **notification, not
+an installer**: installing or bumping it changes nothing in your repository, and a new version
+is never just a bump - it always means running the update. A repository that adopted without
+the packages gets no notification at all; it finds out about a new version by looking.
 
-1. Add it as an exact devDependency: `"@repositorystandards/node": "<version>"`, no `^` or
-   `~`, matching the `version` in your `stack.manifest.json`.
-2. Renovate or Dependabot opens a PR when a newer version is published.
-3. Run `npx repository-standards-node check` in CI. It compares the `version` your
-   `stack.manifest.json` records with the installed package and fails while they differ.
+1. Add both as exact devDependencies, no `^` or `~`: `@repositorystandards/core` at the
+   version your `.standards-version` records, `@repositorystandards/node` at the `version`
+   in your `stack.manifest.json`.
+2. Let your dependency bot (Renovate or Dependabot) cover npm devDependencies, so it opens a
+   PR when a newer version of either is published.
+3. Run both checks in CI: `npx repository-standards check` (core, against
+   `.standards-version`) and `npx repository-standards-node check` (this layer, against
+   `stack.manifest.json`). Each fails while the recorded version and the installed package
+   differ.
 4. A red check on the bot's PR means: run the `update-to-latest` skill on that branch. It
-   applies this layer's delta as well as the core's, adapted to your repository, and records
-   the new version; the check goes green when it has. **Never merge a bare bump** - the
-   version would move while nothing it stands for arrived.
+   applies the core's delta and this layer's, adapted to your repository, and records the new
+   versions; the checks go green when it has. **Never merge a bare bump** - the version would
+   move while nothing it stands for arrived.
 
-The core ships the same mechanism for the standard itself (`@repositorystandards/core`, which
-checks `.standards-version`). The two ride separate clocks, so take both if you adopted both.
+The two packages ride separate clocks, so a bump of one does not imply the other. If you
+adopted only the core, pin only the core.
+
+### Moving an existing adoption onto the packages
+
+A repository that adopted before the packages existed, and was told about new versions by the
+`standards-update-watch` workflow or a `.standards-version` rule in `renovate.json`:
+
+1. If you are behind, run `update-to-latest` first, so the recorded versions are current.
+2. Install both packages exactly, at the versions you now record:
+   `pnpm add -D --save-exact @repositorystandards/core@<.standards-version> @repositorystandards/node@<stack.manifest.json version>`.
+3. Add both `check` commands to CI, as in step 3 above.
+4. Delete `.github/workflows/standards-update-watch.yml` and, from `renovate.json`, the
+   `customManagers` entry that reads `.standards-version` - both are retired. Point the
+   rule that kept standards bumps out of the grouped PR at the two package names instead, as
+   the reference copy in [`starter/renovate.json`](starter/renovate.json) does.
+5. Make sure the dependency bot is enabled for npm devDependencies. From here on, a bump PR
+   plus a red check is the whole signal.
 
 ## What is not here
 

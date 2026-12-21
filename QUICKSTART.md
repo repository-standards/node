@@ -1,6 +1,6 @@
 # Quick start
 
-One sentence to your coding agent. Nothing to install, nothing to clone.
+One sentence to your coding agent. Nothing to install and nothing to clone to adopt.
 
 ```
 > start a new project on repositorystandards.com with the node stack
@@ -19,8 +19,17 @@ it cannot work out for itself - what you are building, which of these picks appl
 already run that should stay. It does not hand you a folder to reconcile; it adapts.
 
 That distinction is the whole reason this repository is small. It is **decisions and a
-reference implementation**, not a framework you install. Nothing here has a version you
-depend on.
+reference implementation**, not a framework you install. Nothing here has a version your
+code depends on.
+
+## Staying current
+
+Adopting needs no npm. Tracking new versions goes through it, and only through it: pin
+`@repositorystandards/core` and `@repositorystandards/node` exactly as devDependencies, let your dependency bot open the bump PRs, and run
+`npx repository-standards check` and `npx repository-standards-node check` in CI. A bump
+stays red until your agent has run `update-to-latest` on that branch - a new version is
+never just a bump. Without the packages there is no notification. The steps, and how an
+existing adoption moves onto them, are in [what ships](SHIPPED.md#staying-current).
 
 ## What you get
 

@@ -70,6 +70,9 @@ brownfield, and what happens after each.
 - The run ends by recording where the copy came from: this repository's commit, written into
   the adopting repository's copy of the stack manifest. A path that is walked but not recorded
   cannot be walked again from where it stopped.
+- Adopting needs no npm, and neither entry sentence asks for it. Tracking what comes next is
+  where npm enters: the path points the adopter at pinning both packages, at the versions the
+  run just recorded, and says that a repository which declines them is not notified.
 - An entry the repository is part-way to is recorded as an exception naming the step, and the
   note says when the exception comes out. A migration with two steps has a state between them,
   and that state is the exception rather than a silent absence.

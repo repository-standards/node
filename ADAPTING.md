@@ -60,6 +60,12 @@ stack half of an update has nothing to compare but a version string, and every `
 own layer and the two move independently: updating one stack never implies the core or
 another stack.
 
+**To hear about the next release:** adopting needed no npm, but tracking goes through it.
+Pin `@repositorystandards/core` and `@repositorystandards/node` exactly as devDependencies,
+at the versions the run just recorded, and add both `check` bins to CI - the steps are in
+[what ships](SHIPPED.md#staying-current). A repository that declines npm dependencies is
+not notified of new versions.
+
 | Entry | The repo probably has | The move |
 |---|---|---|
 | `biome.json` | ESLint + Prettier | Two-step, never big-bang: install Biome alongside, port rule intents (`biome migrate eslint --write` gets most), run both until the diff stabilizes, then remove ESLint/Prettier in their own PR. Keep Prettier only if SCSS stays (Biome does not format SCSS - that is the pick's own escape hatch). The entry is required and the migration is deliberately not: while you are between the two steps you have no `biome.json`, so record the exception with the step in its reason - `"reason": "ESLint + Prettier; Biome migration step 1 of 2, see ADAPTING.md"` - and delete it when step 2 lands. The exception is how the unfinished migration stays visible; making the entry optional would hide it. |
