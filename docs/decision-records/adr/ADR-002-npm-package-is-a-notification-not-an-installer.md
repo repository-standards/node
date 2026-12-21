@@ -1,13 +1,11 @@
 # ADR-002: The stack is published to npm as a notification, not an installer
 
-> [NEEDS REVIEW] drafted by the agent on 2026-12-21 from the npm package work, which the owner delegated overnight. Backlog: SELF-12.
-
 | | |
 | --- | --- |
-| **Status** | Proposed |
+| **Status** | Accepted (2026-12-21, by the author - drafted by the agent while the work was delegated, then confirmed) |
 | **Date** | 2026-12-21 |
 | **Author** | Łukasz Bodurka |
-| **Decided by** | the author, delegated to the agent until confirmed |
+| **Decided by** | the author |
 | **Tags** | distribution, staying-current, stack-contract |
 
 ## Context
@@ -51,6 +49,12 @@ same move for the standard (`@repositorystandards/core`), and this layer rides i
    The core's verifier, which this repository may not edit, counts the skip as a pass; a
    `requires` kind for a missing script would make it `NOT RUN` instead, and belongs in the
    core.
+6. Adopting needs no npm, and stays possible without it. **Tracking** new versions goes
+   only through the packages: pinning both `@repositorystandards/core` and this one, with
+   both `check` bins in CI, is the one path every adopter-facing document names. The older
+   notifications - the `standards-update-watch` workflow and the `.standards-version` regex
+   manager in `starter/renovate.json` - are removed, so a repository without the packages
+   gets no notification and checks for new versions by hand.
 
 ## Consequences
 
