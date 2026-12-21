@@ -56,7 +56,8 @@ range: the standard is living and latest is the only target.
 ## Getting it
 
 Both routes are one sentence to your coding agent, and both go through the standard -
-this layer is picks and reference files, not a thing you install.
+this layer is picks and reference files, not a thing you install. Adopting needs no npm; the
+npm packages exist to tell you when the standard moves ([staying current](#staying-current)).
 
 **A new project:**
 
@@ -97,9 +98,12 @@ is a pulse, not a plaque. The link to the core is a pointer, not a version lock
 rarely and deliberately - when the core breaks it, chasing that is this repo's
 bug, never the core's.
 
-For an adopting repository, each release is also published to npm as
-`@repositorystandards/node` - a notification, not an installer. Pin it exactly as a
-devDependency, let Renovate or Dependabot open the bump PR, and run
-`npx repository-standards-node check` in CI: it stays red until the agent has run
-`update-to-latest` on that branch. A new version is never just a bump, so never merge a bare
-one. The steps are in [what ships](SHIPPED.md#staying-current).
+Adopting needs no npm. Tracking new versions does: the standard is distributed as npm
+packages, `@repositorystandards/core` for the standard and `@repositorystandards/node` for
+this layer, and they are the only way to hear about a new version. Pin both exactly as
+devDependencies, let Renovate or Dependabot open the bump PRs, and run both checks in CI -
+`npx repository-standards check` and `npx repository-standards-node check`. Each stays red
+until the agent has run `update-to-latest` on that branch. A package is a notification, not
+an installer: a new version is never just a bump, so never merge a bare one. A repository
+without the packages is not notified. The steps, and how to move an existing adoption onto
+the packages, are in [what ships](SHIPPED.md#staying-current).

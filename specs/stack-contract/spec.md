@@ -105,6 +105,10 @@ behind the one-drift-number promise in Success metric above.
 - `stack.manifest.json`'s `version` equals `VERSION`. The package is stamped from `VERSION` at
   publish time and the check compares an adopter's manifest copy with it, so the publish job
   refuses to publish while the two differ.
+- The package is the only way to track this layer, never a precondition for adopting it.
+  Every adopter-facing document that describes staying current names both packages -
+  `@repositorystandards/core` and this one - pinned exactly, with both `check` bins in CI,
+  and says plainly that a repository without them gets no notification (ADR-002).
 - `provenanceCommit` ships `null` and is never a commit of the core repository. A release
   that changes shipped content is what makes a recorded commit stale; nothing in this
   repository rewrites an adopter's copy.
