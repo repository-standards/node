@@ -1,0 +1,34 @@
+{
+  "name": "@repositorystandards/node",
+  "version": "0.0.0",
+  "description": "Repository Standards - the Node/TypeScript stack layer. A new version is never just a bump: the repo's agent must run update-to-latest to apply the stack's delta, and `repository-standards-node check` fails until it has",
+  "license": "MIT",
+  "homepage": "https://repositorystandards.com/node/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/repository-standards/node.git"
+  },
+  "bugs": "https://github.com/repository-standards/node/issues",
+  "keywords": ["repository-standards", "agents", "node", "typescript", "stack", "standards", "conventions"],
+  "type": "module",
+  "bin": {
+    "repository-standards-node": "bin/repository-standards-node.mjs"
+  },
+  "files": [
+    "bin/",
+    "stack.manifest.json",
+    "DECISIONS.md",
+    "ADAPTING.md",
+    "SHIPPED.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

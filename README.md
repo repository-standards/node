@@ -38,7 +38,7 @@ to reconcile - which is the difference between adopting a standard and copying a
 The **stack layer** of [Repository Standards](https://repositorystandards.com): the Node and
 TypeScript picks, the reasoning behind each, and a reference implementation that a weekly CI
 run boots end to end. It is decisions and files, not a framework - nothing here has a version
-you depend on.
+your code depends on.
 
 One stack per technology, by policy. Variation is a profile or an adoption mode inside this
 repository, never a sibling repository. The link to the core is a pointer, not a version
@@ -96,3 +96,10 @@ is a pulse, not a plaque. The link to the core is a pointer, not a version lock
 (core ADR-022): this repo depends on the core's manifest contract, which changes
 rarely and deliberately - when the core breaks it, chasing that is this repo's
 bug, never the core's.
+
+For an adopting repository, each release is also published to npm as
+`@repositorystandards/node` - a notification, not an installer. Pin it exactly as a
+devDependency, let Renovate or Dependabot open the bump PR, and run
+`npx repository-standards-node check` in CI: it stays red until the agent has run
+`update-to-latest` on that branch. A new version is never just a bump, so never merge a bare
+one. The steps are in [what ships](SHIPPED.md#staying-current).

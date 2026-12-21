@@ -31,6 +31,10 @@ no second drift number.
 back-pointer, and the file and guard entries the engine classifies a repository against.
 [`SHIPPED.md`](../../SHIPPED.md) - what those entries mean for a repository that adopts them,
 and what each check actually needs to run.
+The npm package `@repositorystandards/node` - [`package.json`](../../package.json), its
+`repository-standards-node check` bin and the workflow that publishes it - which tells an
+adopter a newer version of this layer exists and keeps the bump red until it is applied
+(ADR-002).
 
 ## Out of scope
 
@@ -82,6 +86,8 @@ discovers by convention, and a shell command the engine runs. The consumer is
 | stack-manifest read | any file matching `^stack(?:\.[A-Za-z0-9][A-Za-z0-9._-]*)?\.manifest\.json$` (`STACK_MANIFEST`), read in filename order | valid JSON: `files`, `sections`, `guards`, `exceptions` are concatenated onto the core manifest's own arrays before checking runs, so the run reports one drift number rather than two. Unparseable: `fail("stack", "<file> is present but unparseable: <message>")` |
 | profile resolution | `--profile` flag, else `manifest.profile` (this file's own copy), else `"scale"` | no `profile` key: `warning`, falls back to `scale` - the stricter tier, never the looser one. Unknown value: `warning`, treated as `scale`. `core` or `scale`: `note`, used as the default tier for both layers at once |
 | a guard's `run` command (e.g. `stack-check-all`) | executed as a shell command | exit 0 passes; nonzero is drift and cannot be waived by a manifest exception (see Rules). A `requires` entry (`kind: "command"` or `"path"`) whose prerequisite is absent: reported as not run, counted as neither drift nor adoption |
+| `stack-check-all` with no `check:all` script in `package.json` | the guard's own `run`, before pnpm is called | exit 0 with a printed reason; pnpm is never invoked, so a `node_modules` that holds only this package triggers no install and no lockfile write |
+| `repository-standards-node check` | run by the adopter, typically in CI | reads the `version` of the first stack manifest (same filename rule as above) whose `technology` is `node`. Equal to the installed package: exit 0. Different: exit 1, naming `update-to-latest` and saying a bump is not the update. No node stack manifest, or an unparseable one: exit 1. Never writes |
 | a `merge`-class entry's `requiredKeys` | checked once the entry's path is confirmed to exist | a named key absent from the merged file: drift on that entry, distinct from the file being missing outright |
 
 Errors surface through the same `note` / `warning` / `fail` calls every other manifest entry
@@ -96,6 +102,9 @@ behind the one-drift-number promise in Success metric above.
 - A guard's failure is drift. It cannot be waived by a manifest exception - waiving a live
   check removes it rather than recording a deviation from it.
 - The manifest carries no version range against the core.
+- `stack.manifest.json`'s `version` equals `VERSION`. The package is stamped from `VERSION` at
+  publish time and the check compares an adopter's manifest copy with it, so the publish job
+  refuses to publish while the two differ.
 - `provenanceCommit` ships `null` and is never a commit of the core repository. A release
   that changes shipped content is what makes a recorded commit stale; nothing in this
   repository rewrites an adopter's copy.
@@ -121,6 +130,13 @@ behind the one-drift-number promise in Success metric above.
 - **Tiers per package** - Given a workspace that configures the test tiers in each package and carries no root
   `vitest.config.ts`, when the verifier runs, then that entry is reported as an unmet optional
   rather than as drift, and the repository records no exception for it.
+- **A bump is not the update** - Given an adopting repository whose dependency bot raised
+  `@repositorystandards/node` past the `version` its stack manifest records, when
+  `repository-standards-node check` runs, then it exits 1 and names `update-to-latest`, and it
+  passes only once that run has brought the manifest to the installed version.
+- **No toolchain, no pnpm** - Given a repository whose `node_modules` exists but whose
+  `package.json` has no `check:all` script, when the verifier runs `stack-check-all`, then the
+  guard skips with its reason and pnpm is not invoked.
 
 ## Open questions
 
@@ -129,9 +145,10 @@ behind the one-drift-number promise in Success metric above.
   `pnpm-workspace.yaml` at the root) are settled: each is excepted in
   `standard.manifest.json`, naming the `starter/` copy that ships, and kept out of
   `stack.manifest.json` so the exception does not travel to adopters. The guard is reported
-  `NOT RUN` rather than drift, because its `requires` names a root `node_modules` and the root
-  has no `package.json` for an install to create one - `pnpm check:all` there answers
-  `Command "check:all" not found` and exits 1. Measured 2026-12-20 in an adopter's layout
+  `NOT RUN` rather than drift, because its `requires` names a root `node_modules` and the
+  root `package.json` - the npm package's, with no dependencies - gives an install nothing to
+  create one from; and were one there, the guard would skip, since that `package.json` has no
+  `check:all` script. Measured 2026-12-20 in an adopter's layout
   instead (this tree with `starter/` unpacked at the root, then `pnpm install
   --frozen-lockfile`): the guard ran and passed. Still open: whether that permanent `NOT RUN`
   line belongs in this repository's verdict, given that the boot workflow is meant to run the

@@ -111,10 +111,10 @@
   "guards": [
     {
       "id": "stack-check-all",
-      "run": "pnpm check:all",
+      "run": "node -e \"let s = {}; try { s = require('./package.json').scripts || {} } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e } if (!s['check:all']) { console.log('stack-check-all skipped: package.json has no check:all script, so there is no quality gate to run - pnpm is not invoked, because pnpm against a tree it did not install reinstalls it'); process.exit(0) } process.exit(require('child_process').spawnSync('pnpm check:all', { shell: true, stdio: 'inherit' }).status ?? 1)\"",
       "kind": "static",
       "blocks": true,
-      "purpose": "format + types + lint green - the stack's own quality gate counted in the same drift number. Needs pnpm on PATH and dependencies already installed - a real toolchain run, not something a config-file read can substitute for; see SHIPPED.md for the prerequisite",
+      "purpose": "format + types + lint green - the stack's own quality gate counted in the same drift number. Needs pnpm on PATH and dependencies already installed - a real toolchain run, not something a config-file read can substitute for; see SHIPPED.md for the prerequisite. Skipped, never failed, while package.json has no check:all script: a node_modules that only holds the @repositorystandards/node package is no reason to call pnpm",
       "profile": "core",
       "rule": "DECISIONS#3",
       "requires": [

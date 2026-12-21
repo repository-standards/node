@@ -36,7 +36,7 @@ number across both. These are what it runs here:
 
 | Runs | Proves |
 |---|---|
-| `pnpm check:all` | format + types + lint green - the stack's own quality gate counted in the same drift number |
+| `pnpm check:all` | format + types + lint green - the stack's own quality gate counted in the same drift number. While `package.json` has no `check:all` script the guard skips without calling pnpm: a `node_modules` holding nothing but the package below is no reason to run, or reinstall, a toolchain |
 | the manifest's `requiredKeys` on `pnpm-workspace.yaml` | the supply-chain policy block (release-age cooldown, save-exact, no unreviewed lifecycle scripts) survived the merge, not just the file - the engine reads the three keys directly, no pnpm on PATH required |
 
 ## What has to be installed for those checks to run
@@ -53,6 +53,26 @@ and needs neither.
 
 That is a materially larger ask than the core's four tools. The core's set is installed once
 per machine; this one is per checkout, and the first run needs the network.
+
+## Staying current
+
+This layer is published to npm as `@repositorystandards/node`. The package is a
+**notification, not an installer**: installing or bumping it changes nothing in your
+repository, and a new version is never just a bump - it always means running the stack
+update.
+
+1. Add it as an exact devDependency: `"@repositorystandards/node": "<version>"`, no `^` or
+   `~`, matching the `version` in your `stack.manifest.json`.
+2. Renovate or Dependabot opens a PR when a newer version is published.
+3. Run `npx repository-standards-node check` in CI. It compares the `version` your
+   `stack.manifest.json` records with the installed package and fails while they differ.
+4. A red check on the bot's PR means: run the `update-to-latest` skill on that branch. It
+   applies this layer's delta as well as the core's, adapted to your repository, and records
+   the new version; the check goes green when it has. **Never merge a bare bump** - the
+   version would move while nothing it stands for arrived.
+
+The core ships the same mechanism for the standard itself (`@repositorystandards/core`, which
+checks `.standards-version`). The two ride separate clocks, so take both if you adopted both.
 
 ## What is not here
 
