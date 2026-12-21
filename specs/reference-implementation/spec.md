@@ -78,10 +78,11 @@ stack, and the marquee journey end to end.
   or the two disagree and the argument stops being evidence.
 - The supply-chain policy is exercised rather than declared - the run checks that the cooldown
   and the exact-save survived, not merely that the file exists.
-- The starter's `renovate.json` watches `.standards-version` as well as the packages. The
-  boot workflow does not exercise Renovate, so the only evidence that the rule finds a newer
-  core tag is a local dry run (2026-12-20: `1.0.6` -> `1.0.26` proposed on its own branch,
-  `1.0.27` held for the cooldown). Changing the rule means repeating that run.
+- The starter's `renovate.json` puts bumps of `@repositorystandards/core` and
+  `@repositorystandards/node` in a PR of their own, never in the grouped minor/patch one. It
+  carries no rule for `.standards-version`: the npm packages are the only tracking path. The
+  boot workflow does not exercise Renovate, so a change to that rule is proven by a local dry
+  run, not by the boot.
 - The tree stays small enough that a framework major is a contained change. Growth that makes
   the reference implementation expensive to keep green is the failure mode, not a milestone.
 

@@ -13,6 +13,18 @@ other section.
      mechanically about this capability is checked in stack-contract, which owns the manifest
      the picks are published through. -->
 
+## Job stories
+
+- **JS-1.** When I disagree with a pick, I want to see in that pick alone what it was chosen
+  against and when deviating is right, so I can deviate knowingly instead of by default.
+  - GIVEN any numbered section of `DECISIONS.md` WHEN a reader opens it THEN it names the
+    alternative and the escape hatch. (AC: Pick is self-contained)
+- **JS-2.** When a new version of the standard ships, I want to hear about it through the
+  dependency bot I already run, so I can update without watching a second channel.
+  - GIVEN the `@repositorystandards/*` packages pinned exactly WHEN a newer version is published
+    THEN the bot opens a PR of its own, not grouped with other updates. (AC: Standards bump is
+    its own PR)
+
 ## Purpose
 
 Make the recurring Node/TypeScript choices once, in public, with the reasoning attached - so
@@ -72,6 +84,18 @@ against, and the escape hatch - the condition that would make a reader right to 
   failure this coupling exists to prevent.
 - An axis this repository declines to decide is recorded as declined, with the reason, rather
   than omitted. Silence reads as an oversight; a recorded refusal reads as a decision.
+- How an adopter hears about a new version of the standard is part of the dependency-updates
+  pick (#12), not a separate mechanism: the `@repositorystandards/*` packages ride the same
+  bot as every other devDependency, in a PR of their own.
+
+## Acceptance criteria
+
+- **Pick is self-contained** - Given any numbered section of `DECISIONS.md`, when a reader
+  opens it, then it names what the pick was chosen against and its escape hatch, without
+  pointing elsewhere for either.
+- **Standards bump is its own PR** - Given the reference `starter/renovate.json`, when a newer
+  `@repositorystandards/*` package is published, then its rule keeps that bump out of the
+  grouped non-major PR.
 
 ## Open questions
 

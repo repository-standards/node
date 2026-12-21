@@ -85,7 +85,7 @@
     },
     {
       "path": "renovate.json",
-      "purpose": "dependency updates as reviewed diffs, riding the same 7-day cooldown - and `.standards-version`, proposed as its own PR when the core tags a newer version",
+      "purpose": "dependency updates as reviewed diffs, riding the same 7-day cooldown - and the pinned `@repositorystandards/*` packages, bumped in a PR of their own",
       "adapt": "merge",
       "required": false,
       "profile": "core",
