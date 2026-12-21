@@ -45,7 +45,6 @@
     ".github/workflows/spec-guard.yml",
     ".github/pull_request_template.md",
     ".github/workflows/dashboard.yml",
-    ".github/workflows/gitleaks.yml",
-    ".github/workflows/standards-update-watch.yml"
+    ".github/workflows/gitleaks.yml"
   ]
 }
