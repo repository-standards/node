@@ -85,6 +85,8 @@ const skeleton = args.includes("--skeleton"); // verifying the shipped tree, not
 // --needs-review prints the files still carrying the review marker (2f) as JSON and exits 0,
 // executing no guard. It is how the dashboard lists them from the same scan that counts them.
 const needsReviewOnly = args.includes("--needs-review");
+// --json prints the verdict as one object instead of the report (standard ADR-071), same exit code.
+const json = args.includes("--json");
 
 // Loaded rather than imported: self-verify is sometimes copied into a repo on its own, and a
 // missing lib should cost the review count, not the whole run. 2f says when it happened.
@@ -288,7 +290,26 @@ function hasHeading(body, heading) {
   }
   return false;
 }
-const hasFile = (p, alts = []) => [p, ...alts].some((x) => exists(x));
+// An altPath segment that is exactly `*` matches any one directory name, so a monorepo can say
+// "this file, or one in each workspace package" (`packages/*/vitest.config.ts`). Expanded to
+// the paths that exist; dot-directories and node_modules never match, a vendored copy is not
+// the repo's own. Only whole segments: `*.ts` is not a pattern here.
+const expandAlt = (p) => {
+  const parts = String(p).split("/").filter((s) => s && s !== ".");
+  if (!parts.includes("*")) return [p];
+  let dirs = ["."];
+  for (const part of parts) {
+    const next = [];
+    for (const dir of dirs) {
+      const names = part === "*" ? [...listing(dir)].filter((n) => !n.startsWith(".") && n !== "node_modules") : [part];
+      for (const n of names) if (listing(dir).has(n)) next.push(dir === "." ? n : `${dir}/${n}`);
+    }
+    dirs = next.sort();
+  }
+  return dirs;
+};
+const altsOf = (alts) => (alts || []).flatMap(expandAlt);
+const hasFile = (p, alts = []) => [p, ...altsOf(alts)].some((x) => exists(x));
 const isCore = (entry) => !entry.profile || entry.profile === "core"; // no profile = core (pre-ADR-011)
 
 // Present on disk is not present in the repository. A required entry sitting under an
@@ -466,7 +487,7 @@ const verifyContent = (f) => {
   if (f.sha256 === undefined) return; // not copy-class, or a manifest from before hashes shipped
   if (exceptionFor("file", f.path)) return; // the whole entry is already a recorded deviation
   if (!exists(f.path)) {
-    const alt = (f.altPaths || []).find((x) => exists(x));
+    const alt = altsOf(f.altPaths).find((x) => exists(x));
     // Unreachable through the files loop, which only calls this once a path resolved -
     // said out loud rather than returned silently, because a content check that quietly
     // examines nothing is the failure this whole section is about.
@@ -562,7 +583,7 @@ const yamlKeyPaths = (body) => {
 const verifyKeys = (f) => {
   if (!(f.requiredKeys || []).length) return;
   if (exceptionFor("file", f.path)) return; // the whole entry is already a recorded deviation
-  const p = [f.path, ...(f.altPaths || [])].find((x) => exists(x));
+  const p = [f.path, ...altsOf(f.altPaths)].find((x) => exists(x));
   if (!p) return; // absence is the files check's business, reported there
   const body = readFileSync(p, "utf8");
   let has;
@@ -725,7 +746,7 @@ const checkWorkflowBranches = (m) => {
   if (!branch) return;
   for (const f of m.files || []) {
     if (!/^\.github\/workflows\/.*\.ya?ml$/.test(f.path)) continue;
-    const at = [f.path, ...(f.altPaths || [])].find((x) => exists(x));
+    const at = [f.path, ...altsOf(f.altPaths)].find((x) => exists(x));
     if (!at) continue;
     const named = [...readFileSync(at, "utf8").matchAll(/^\s*branches:\s*\[([^\]]*)\]/gm)]
       .flatMap((m) => m[1].split(",").map((b) => b.trim().replace(/^['"]|['"]$/g, "")))
@@ -746,7 +767,7 @@ const checkEntries = (m) => {
     if (coreOnly && !isCore(f)) { scaleSkipped++; continue; }
     if (f.adapt === "reference") { note("file", `${f.path} is reference-class - adopted by link to the living standard, no file expected here`); continue; }
     if (hasFile(f.path, f.altPaths)) {
-      const ignored = ignoredPath([f.path, ...(f.altPaths || [])].find((x) => exists(x)));
+      const ignored = ignoredPath([f.path, ...altsOf(f.altPaths)].find((x) => exists(x)));
       if (ignored) {
         failOrExcept("file", f.path, "file", `${f.path} exists on this disk but is git-ignored and untracked (${ignored}) - it is not in the repository, so a fresh clone does not have it`);
         continue;
@@ -776,10 +797,10 @@ const checkEntries = (m) => {
   // missing" - about a file that was not missing, and with no way to close the drift
   // except moving the file to the path the altPath exists to avoid. The exception key
   // stays on s.file so a recorded deviation keeps working wherever the file resolves.
-  const altsOf = new Map((m.files || []).map((f) => [f.path, f.altPaths || []]));
+  const sectionAlts = new Map((m.files || []).map((f) => [f.path, altsOf(f.altPaths)]));
   for (const s of m.sections || []) {
     if (coreOnly && !isCore(s)) { scaleSkipped++; continue; }
-    const at = [s.file, ...(altsOf.get(s.file) || [])].find((x) => exists(x));
+    const at = [s.file, ...(sectionAlts.get(s.file) || [])].find((x) => exists(x));
     if (!at) {
       if (s.required) failOrExcept("section", `${s.file}#${s.heading}`, "section", `${s.file} missing, so "${s.heading}" cannot be checked`);
       continue;
@@ -1079,7 +1100,7 @@ if (!skeleton) {
   };
   const fillFiles = (manifest?.files || [])
     .filter((f) => f.adapt === "fill-from-repo")
-    .map((f) => [f.path, ...(f.altPaths || [])].find((x) => exists(x) && !isDir(x)))
+    .map((f) => [f.path, ...altsOf(f.altPaths)].find((x) => exists(x) && !isDir(x)))
     .filter(Boolean);
   // The original eight stay as a floor rather than being replaced by the derived set. Without
   // a manifest there is nothing to derive from - the skeleton fallback - and dropping to the
@@ -1287,14 +1308,17 @@ for (const name of TRANSITION_SKILLS) {
 // report ------------------------------------------------------------------------
 const failed = results.filter((r) => !r.ok);
 const drift = failed.length; // one unmet required entry = one point of drift
-console.log(`\nself-verify - compliance with ${manifest ? `manifest ${manifest.version}` : `the BUILT-IN SKELETON (no standard.manifest.json here)${stackOnly ? " plus the stack layer" : ""}`}\n`);
-for (const r of results) {
-  const tag = !r.ok ? "FAIL" : r.isWarning ? "WARN" : r.isUnrun ? "SKIP" : r.dim ? "····" : "PASS";
-  // padEnd(9) leaves no gap after a 9-character name, so `reference` ran into its own
-  // count: "reference9 method docs". One more column, and the separator is unconditional.
-  console.log(`  ${tag}  ${r.name.padEnd(10)} ${r.msg}`);
+const statusOf = (r) => (!r.ok ? "FAIL" : r.isWarning ? "WARN" : r.isUnrun ? "SKIP" : r.isExcepted ? "EXCEPTED" : r.dim ? "NOTE" : "PASS");
+if (!json) {
+  console.log(`\nself-verify - compliance with ${manifest ? `manifest ${manifest.version}` : `the BUILT-IN SKELETON (no standard.manifest.json here)${stackOnly ? " plus the stack layer" : ""}`}\n`);
+  for (const r of results) {
+    const tag = !r.ok ? "FAIL" : r.isWarning ? "WARN" : r.isUnrun ? "SKIP" : r.dim ? "····" : "PASS";
+    // padEnd(9) leaves no gap after a 9-character name, so `reference` ran into its own
+    // count: "reference9 method docs". One more column, and the separator is unconditional.
+    console.log(`  ${tag}  ${r.name.padEnd(10)} ${r.msg}`);
+  }
+  console.log("");
 }
-console.log("");
 
 // Drift counts what is unmet; adoption says how much of the standard this repo actually
 // carries. They answer different questions and a repo mid-adoption needs the second one:
@@ -1357,6 +1381,28 @@ const substance = fillWarnings
 const needsReviewNote = needsReviewCount
   ? ` - ${needsReviewCount} entr${needsReviewCount === 1 ? "y" : "ies"} still carr${needsReviewCount === 1 ? "ies" : "y"} a [NEEDS REVIEW] marker and await${needsReviewCount === 1 ? "s" : ""} a human`
   : "";
+
+if (json) {
+  console.log(
+    JSON.stringify(
+      {
+        drift,
+        adopted,
+        applicable,
+        excepted,
+        percent: pct,
+        notRun: notRun.map((r) => r.id),
+        needsReview: needsReviewCount,
+        yardstick: manifest ? "manifest" : stackOnly ? "stack+skeleton" : "skeleton",
+        manifestVersion: manifest?.version ?? null,
+        findings: results.map((r) => ({ status: statusOf(r), name: r.name, message: r.msg })),
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(drift && !warn ? 1 : 0);
+}
 
 // `OK` is reserved for a run that actually performed every check it was asked to. Drift 0
 // with a blocking guard that never started is a true statement about a smaller question, and
