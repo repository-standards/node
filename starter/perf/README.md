@@ -27,7 +27,7 @@ and nothing expires: baselines and dated history live in this folder, in git.
   baseline?", not as a cross-team trend.
 - **any other name** (`dev`, `qa`, `perf`, `staging`, `prod`, ...): the app
   **deployed** to that environment. Real URL, real (stable) machines - it seeds and
-  builds *nothing*, so its history is a comparable trend. Set `PERF_WEBAPP_URL` to
+  builds _nothing_, so its history is a comparable trend. Set `PERF_WEBAPP_URL` to
   the deployed origin, e.g. `PERF_TARGET=qa PERF_WEBAPP_URL=https://qa.your-site`.
 
 Keep routes **read-only and public** (see `config.mjs`) so measuring a deployed
@@ -68,7 +68,7 @@ whatever your SEED step needs for the local target.
    That records the accepted numbers.
 2. On your branch, run `pnpm test:perf` before pushing. Read the table: `v slower`
    rows with `!` (>=5%) or `!!` (>=10%) flag regressions vs the baseline.
-3. If your change *intentionally* moves performance (better or worse, and
+3. If your change _intentionally_ moves performance (better or worse, and
    accepted), run `pnpm test:perf:update` and commit the new baseline in your PR so
    the team reviews the accepted trend.
 
@@ -94,12 +94,12 @@ Lighthouse does not release its trace memory between runs in one process.
 
 ### Env overrides
 
-| Var | Default | Purpose |
-| --- | --- | --- |
-| `PERF_WEBAPP_URL` | `http://127.0.0.1:3000` | Where the app serves (required for `dev`/`prod`) |
-| `PERF_SEED_CMD` | none (opt-in) | Prepare data, only if your app needs it (e.g. `pnpm db:init`) |
-| `PERF_BUILD_CMD` | `pnpm --filter web build` | Production build |
-| `PERF_START_CMD` | `pnpm --filter web start` | Serve the build at `PERF_WEBAPP_URL` |
-| `PERF_SKIP_BUILD=1` | - | Reuse a prior build |
-| `PERF_RUNS` | `3` | Runs per route/profile (median recorded) |
-| `PERF_WARMUP_HITS` | `3` | Warmup GETs before measuring (`0` to skip) |
+| Var                 | Default                   | Purpose                                                       |
+| ------------------- | ------------------------- | ------------------------------------------------------------- |
+| `PERF_WEBAPP_URL`   | `http://127.0.0.1:3000`   | Where the app serves (required for `dev`/`prod`)              |
+| `PERF_SEED_CMD`     | none (opt-in)             | Prepare data, only if your app needs it (e.g. `pnpm db:init`) |
+| `PERF_BUILD_CMD`    | `pnpm --filter web build` | Production build                                              |
+| `PERF_START_CMD`    | `pnpm --filter web start` | Serve the build at `PERF_WEBAPP_URL`                          |
+| `PERF_SKIP_BUILD=1` | -                         | Reuse a prior build                                           |
+| `PERF_RUNS`         | `3`                       | Runs per route/profile (median recorded)                      |
+| `PERF_WARMUP_HITS`  | `3`                       | Warmup GETs before measuring (`0` to skip)                    |

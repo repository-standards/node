@@ -4,31 +4,19 @@
     "Dependency updates as reviewed diffs (DECISIONS.md #12). Everything stays exact-pinned; nothing lands before the same 7-day cooldown the install-time policy enforces.",
     "`@repositorystandards/core` and `@repositorystandards/node`, pinned as devDependencies, arrive as their own PR, never grouped with package updates: their `check` bins keep that PR red until update-to-latest has run on the branch, and the same PR carries the delta. A new version is never just a bump."
   ],
-  "extends": [
-    "config:recommended"
-  ],
+  "extends": ["config:recommended"],
   "rangeStrategy": "pin",
   "minimumReleaseAge": "7 days",
-  "labels": [
-    "deps"
-  ],
+  "labels": ["deps"],
   "packageRules": [
     {
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "non-major updates"
     },
     {
-      "matchPackageNames": [
-        "@repositorystandards/core",
-        "@repositorystandards/node"
-      ],
+      "matchPackageNames": ["@repositorystandards/core", "@repositorystandards/node"],
       "groupName": "repository standards",
-      "addLabels": [
-        "standards"
-      ]
+      "addLabels": ["standards"]
     }
   ]
 }
