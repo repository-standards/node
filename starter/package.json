@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm db:init && turbo run dev",
+    "start": "pnpm db:init && turbo run start",
     "db:init": "pnpm --filter @starter/auth db:init",
     "build": "turbo run build",
     "check:all": "turbo run check:format check:types check:lint && pnpm check:format:styles",
