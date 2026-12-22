@@ -50,8 +50,8 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm --filter e2e exec playwright install --with-deps chromium
 
-      - name: E2E (Playwright)
-        run: pnpm test:e2e
+      - name: E2E (Playwright, against the build above)
+        run: pnpm test:e2e:built
 
       - name: Tear down the test-stack
         if: always()

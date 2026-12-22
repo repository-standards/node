@@ -44,6 +44,8 @@ jobs:
         run: pnpm --filter e2e exec playwright install --with-deps chromium
       - name: The marquee journey - sign-up reaches the dashboard
         run: pnpm test:e2e
+      - name: The same journey against the production build
+        run: pnpm test:e2e:built
       - name: Test-stack down
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
