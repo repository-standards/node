@@ -52,13 +52,18 @@ app_up() { curl -sf "$WEBAPP_URL" >/dev/null 2>&1; }
 
 cleanup() {
   if [[ -n "$APP_PID" ]] && kill -0 "$APP_PID" 2>/dev/null; then
-    kill "$APP_PID" 2>/dev/null || true
+    # The whole group: killing pnpm alone leaves the server it started on the port.
+    kill -- "-$APP_PID" 2>/dev/null || true
     wait "$APP_PID" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT
 
 cd "$ROOT"
+
+# A production build refuses to boot without a private secret; a local measurement needs one
+# only for as long as it runs.
+export BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-$(node -p 'crypto.randomBytes(32).toString("base64")')}"
 
 # 1. SEED (opt-in): only runs if PERF_SEED_CMD is set. Most apps need nothing here.
 if [[ -n "$SEED_CMD" ]]; then
@@ -77,8 +82,10 @@ if app_up; then
   echo "App already responds at $WEBAPP_URL - reusing it."
 else
   step "Starting app ($START_CMD)"
+  set -m # gives the app its own process group, so cleanup can stop all of it
   eval "$START_CMD" &
   APP_PID=$!
+  set +m
   printf 'Waiting for app'
   for _ in $(seq 1 60); do
     if app_up; then echo " ready."; break; fi
