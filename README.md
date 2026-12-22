@@ -85,8 +85,17 @@ npx degit repository-standards/node/starter my-app
 cd my-app && pnpm install && pnpm dev
 ```
 
-Sign-up to dashboard works with no setup, and `pnpm test:all` proves it. But treat that as
-reading, not adopting: copying a tree is how a repository ends up carrying decisions nobody
+Sign-up to dashboard works with no setup beyond Node and pnpm. The tests that prove it need
+two things first: Docker, for the Postgres the integration tier runs against, and a Chromium
+download.
+
+```
+pnpm bootstrap:test-stack
+pnpm --filter e2e exec playwright install chromium
+pnpm test:all
+```
+
+But treat that as reading, not adopting: copying a tree is how a repository ends up carrying decisions nobody
 made for it - which is the failure the standard exists to prevent, and it does not stop
 being one here.
 

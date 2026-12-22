@@ -113,10 +113,11 @@ behind the one-drift-number promise in Success metric above.
   that changes shipped content is what makes a recorded commit stale; nothing in this
   repository rewrites an adopter's copy.
 - An entry is `required` only where its absence is itself the deviation. Where a decision can
-  be satisfied at a path the schema cannot express - one config per workspace package rather
-  than one at the root - the entry is optional, because a required entry there manufactures
-  drift for a repository that did nothing wrong, and an exception recording it buries the
-  cases that mean something.
+  be satisfied at another path - one config per workspace package rather than one at the
+  root - the entry names those paths in `altPaths`. Where the schema cannot express the other
+  path, the entry is optional, because a required entry there manufactures drift for a
+  repository that did nothing wrong, and an exception recording it buries the cases that mean
+  something.
 
 ## Acceptance criteria
 
@@ -132,8 +133,8 @@ behind the one-drift-number promise in Success metric above.
   the next update of this layer runs, then the delta is computed from that commit and every
   entry is enumerated, rather than from the version string with the `merge` entries unlisted.
 - **Tiers per package** - Given a workspace that configures the test tiers in each package and carries no root
-  `vitest.config.ts`, when the verifier runs, then that entry is reported as an unmet optional
-  rather than as drift, and the repository records no exception for it.
+  `vitest.config.ts`, when the verifier runs, then the required entry is satisfied by the
+  package configs its `altPaths` name, and the repository records no exception for it.
 - **A bump is not the update** - Given an adopting repository whose dependency bot raised
   `@repositorystandards/node` past the `version` its stack manifest records, when
   `repository-standards-node check` runs, then it exits 1 and names `update-to-latest`, and it

@@ -93,7 +93,9 @@ you truly need one of those, add a minimal ESLint alongside - never as the prima
 `noFallthroughCasesInSwitch`; base `target: ES2022`. Strict-from-day-one is the settled
 consensus, and `noUncheckedIndexedAccess` catches the real index bugs. Leaf `tsconfig`
 per app sets `module`/`jsx`/`moduleResolution`. `verbatimModuleSyntax` is skipped:
-Biome's `useImportType`/`useExportType` already enforce type-only imports.
+Biome's `useImportType`/`useExportType` already enforce type-only imports. A package
+Node runs from source also sets `erasableSyntaxOnly`: Node strips types and rejects an
+`enum`, which nothing before boot would report.
 
 ## 5. Fastify - native plugin DI, no container
 
@@ -120,7 +122,8 @@ security headers plus a **report-only CSP baseline** - it observes without ever
 breaking the app, and its report is the enforcement worklist. Enforcing CSP is a
 per-app step: per-request nonces plumbed through `proxy.ts` (it runs per request on
 the Node runtime; Next picks the nonce up for its own inline scripts) - the config
-comment carries the recipe. React 19 for greenfield. Never
+comment carries the recipe. The build copies static files into the standalone output, so
+that directory serves the app by itself. React 19 for greenfield. Never
 `typescript.ignoreBuildErrors` - it is an anti-pattern observed in the wild, not a
 config option.
 
@@ -146,6 +149,7 @@ boundaries. Money / security / external-contract paths are non-negotiable at the
 integration tier and above (mirrors the
 [testing-strategy checklist entry](https://github.com/repository-standards/core/blob/main/docs/method/checklist.md)).
 Maintenance rules: coverage is a floor on paths that matter, not a vanity percentage;
+CI runs the journeys against the production build, not the dev servers;
 flaky tests are quarantined with an owner, never retried-forever; a test changes in the
 same PR as its spec; if the unit suite needs Docker, it is mis-tiered.
 
@@ -323,8 +327,10 @@ mix, multi-tenancy, reporting). A recorded per-repo ADR beats a hollow default.
 **Pick:** the container-ready shape ships (Next `output: "standalone"`, the api runs
 plain node, both log to stdout, config is env-only) - but no Dockerfile and no deploy
 target: that is a per-repo ADR. What the ADR must cover: base image pinned by digest
-(the exact-pin rule reaches images), a non-root user, healthcheck endpoints (the api
-already has `/api/health` and `/api/ready`), env injection per environment, and where
+(the exact-pin rule reaches images), a non-root user, healthcheck endpoints (`/api/health`
+says the process is up, `/api/ready` that its database answers), a schema migration step
+before start, `HOST=0.0.0.0` and `TRUST_PROXY` for the api, which otherwise listens on and
+trusts loopback only, env injection per environment, and where
 the two processes run relative to each other (one origin via the proxy vs split).
 
 **Why deferred:** the deploy target is the least portable decision a repo makes - the

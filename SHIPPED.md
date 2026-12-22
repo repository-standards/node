@@ -20,7 +20,7 @@ the step lands; that is the migration's visible state, not a way around the chec
 | `biome.json` | lint + format, one tool - the reference copy encodes the strictness the picks assume | merge into yours &middot; required |
 | `tsconfig.base.json` | strict TypeScript base every package extends | merge into yours &middot; required |
 | `pnpm-workspace.yaml` | workspace globs + the supply-chain policy (release-age cooldown, allowed build scripts, save-exact) - the policy block is the point | merge into yours &middot; required |
-| `vitest.config.ts` | unit and integration tiers as separate Vitest projects - a workspace may configure them per package instead | merge into yours &middot; optional |
+| `vitest.config.ts` | unit and integration tiers as separate Vitest projects - at the root, or in a workspace package (`packages/*/`, `apps/*/`) that configures them itself | merge into yours &middot; required |
 | `playwright.config.ts` | the e2e tier - real browser journeys against the running app | merge into yours &middot; optional |
 | `docker-compose.test.yml` | ephemeral real dependencies for integration/e2e - not mocks | copy as-is &middot; optional |
 | `perf/` | local Lighthouse perf-budget runner - report-only, committed baseline + dated history, no external upload; edit config.mjs routes | copy as-is &middot; optional |
