@@ -5,6 +5,8 @@
     "moduleResolution": "nodenext",
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    // Node runs this source by stripping types; an enum would compile and fail at boot.
+    "erasableSyntaxOnly": true,
     "types": ["node"]
   },
   "include": ["src/**/*.ts"]
