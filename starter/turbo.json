@@ -2,11 +2,12 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
   "globalPassThroughEnv": [
-    "API_ORIGIN",
     "AUTH_DB_PATH",
+    "AUTH_TRUSTED_ORIGINS",
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
-    "E2E_BASE_URL"
+    "E2E_BASE_URL",
+    "E2E_TARGET"
   ],
   "globalDependencies": [
     "biome.json",
@@ -23,6 +24,9 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      // Baked into the Next build (the /api/* rewrite), so it has to be part of the hash.
+      // A variable listed in globalPassThroughEnv is not.
+      "env": ["API_ORIGIN"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "check:types": {
@@ -31,6 +35,11 @@
     "check:lint": {},
     "check:format": {},
     "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["API_ORIGIN"]
+    },
+    "start": {
       "cache": false,
       "persistent": true
     }

@@ -8,6 +8,14 @@
       // When you containerize and want a dist/, flip tsconfig to emit and restore
       // the root task's outputs.
       "outputs": []
+    },
+    // Everything src/config.ts reads. PORT is passed here and not globally, because the web
+    // app would take the same port.
+    "dev": {
+      "passThroughEnv": ["HOST", "PORT", "LOG_LEVEL", "CORS_ORIGIN", "TRUST_PROXY"]
+    },
+    "start": {
+      "passThroughEnv": ["HOST", "PORT", "LOG_LEVEL", "CORS_ORIGIN", "TRUST_PROXY"]
     }
   }
 }
