@@ -68,5 +68,14 @@ export const auth = new Proxy({} as AuthInstance, {
   },
 });
 
+/**
+ * Rejects unless the database answers and holds the auth schema. Goes through the adapter
+ * rather than SQL, so it survives the swap to Postgres.
+ */
+export async function checkDatabase(): Promise<void> {
+  const { adapter } = await auth.$context;
+  await adapter.findMany({ model: "session", limit: 1 });
+}
+
 // The one session shape both gates share.
 export type Session = typeof auth.$Infer.Session;
