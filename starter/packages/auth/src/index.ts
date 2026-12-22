@@ -15,6 +15,9 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { betterAuth } from "better-auth";
+import { resolveDbPath, resolveSecret, resolveTrustedOrigins } from "./env.ts";
+
+export { assertAuthEnv } from "./env.ts";
 
 // Opened on FIRST USE, not on import. A module that opens a database as a side effect
 // opens it for anyone who so much as imports it - a test, a script, and in particular a
@@ -28,10 +31,8 @@ type AuthInstance = ReturnType<typeof open>;
 let instance: AuthInstance | undefined;
 
 function open() {
-  // Every workspace package sits two levels below the repo root, so the default resolves
-  // to <repo root>/data/starter.db no matter which app opened it. Override with
-  // AUTH_DB_PATH when running from anywhere else (or in a container).
-  const dbFile = process.env.AUTH_DB_PATH ?? path.resolve(process.cwd(), "../../data/starter.db");
+  const secret = resolveSecret();
+  const dbFile = resolveDbPath();
   mkdirSync(path.dirname(dbFile), { recursive: true });
 
   const database = new DatabaseSync(dbFile);
@@ -44,10 +45,8 @@ function open() {
   return betterAuth({
     appName: "starter",
     baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-    // Dev-only fallback so the starter boots with zero setup. Set BETTER_AUTH_SECRET in
-    // every deployed environment - session cookies are signed with it.
-    secret: process.env.BETTER_AUTH_SECRET ?? "starter-dev-only-secret-do-not-deploy-me",
-    trustedOrigins: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    secret,
+    trustedOrigins: resolveTrustedOrigins(),
     database,
     emailAndPassword: {
       enabled: true,

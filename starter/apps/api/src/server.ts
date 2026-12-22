@@ -9,6 +9,7 @@
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import { assertAuthEnv } from "@starter/auth";
 import Fastify, { type FastifyError, type FastifyInstance, LogController } from "fastify";
 import { config } from "./config.ts";
 import { sessionGate } from "./middleware/session-gate.ts";
@@ -82,6 +83,7 @@ export async function buildServer(): Promise<FastifyInstance> {
 }
 
 async function start(): Promise<void> {
+  assertAuthEnv();
   const app = await buildServer();
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
