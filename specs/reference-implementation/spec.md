@@ -74,6 +74,19 @@ stack, and the marquee journey end to end.
   from the pages that say it and opens an issue in the core asking for this stack to be
   delisted. Delisting itself is the core's decision, because the registry is the core's file.
   Both are undone by the first green scheduled run.
+- The journey runs twice: against the dev servers, and against the production build started
+  the way a deployment starts it (`pnpm start`: schema migration, then the standalone web
+  server and the API). A build that compiles and does not serve is a red boot.
+- The production start refuses to run on the public development secret, and outside a workspace
+  it refuses to run without an absolute `AUTH_DB_PATH`. Both apps resolve the database to the
+  same file whatever directory they start from.
+- `/api/ready` answers 503 until the database answers and holds the schema; `/api/health` says
+  only that the process is up.
+- The rate limit is per client. The client's address comes from `X-Forwarded-For`, believed only
+  from the proxies in `TRUST_PROXY`.
+- A mistake the tree can catch early fails early: syntax Node cannot strip fails the typecheck,
+  a type error in `e2e/` or a root config fails `check:all`, a taken API port fails `pnpm dev`,
+  and a build is never served from cache for a different `API_ORIGIN`.
 - A pick that changes in [`DECISIONS.md`](../../DECISIONS.md) changes here in the same change,
   or the two disagree and the argument stops being evidence.
 - The supply-chain policy is exercised rather than declared - the run checks that the cooldown
@@ -90,6 +103,15 @@ stack, and the marquee journey end to end.
 
 - **Boots on every run** - Given the starter as committed, when `starter-boot.yml` runs on a
   change or on its schedule, then sign-up through to the dashboard passes end to end.
+- **The build boots** - Given `pnpm build`, when `pnpm start` runs with a private
+  `BETTER_AUTH_SECRET`, then the same journey passes and static files are served.
+- **No public secret in production** - Given `BETTER_AUTH_SECRET` unset or equal to the
+  development value, when a production server starts, then it exits non-zero naming the variable.
+- **Not ready without a schema** - Given a fresh database, when `/api/ready` is called, then it
+  answers 503, and 200 after `pnpm db:init`.
+- **One client cannot lock out another** - Given a client over the rate limit, when a client with
+  another address calls through the web app, then it is served, and the first gets 429 with
+  `RATE_LIMITED`.
 - **Red heartbeat** - Given a scheduled run that failed or did not happen, when 14 days pass
   without a green scheduled run, then no page here says "boot-verified" and an issue in the core
   asks for delisting.

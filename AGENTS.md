@@ -39,7 +39,9 @@ document asserts, the document changes in the same change:
 - A pick changes in `DECISIONS.md` and the thing in `starter/` that embodies it disagrees -
   both move together, or the argument stops being evidence.
 - A capability's files change and its spec in `specs/` no longer describes them - update the
-  spec in the same change. The coupling guard enforces this and it is not a formality.
+  spec in the same change. The coupling guard reports a miss but does not block it: this
+  repository is on the `core` profile, where that check is advisory. Reading its output and
+  fixing what it names is on you.
 - Something learned that the next reader would need and no document holds - write it down
   where it belongs before closing the work, not in a summary that disappears.
 - A decision made in passing that a future reader would otherwise have to re-derive from the
