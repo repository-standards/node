@@ -36,7 +36,7 @@ jobs:
           pnpm config get allowBuilds | grep -q "esbuild"
       - run: pnpm check:all
       - run: pnpm build
-      - run: pnpm test:unit
+      - run: pnpm test:coverage
       - name: Test-stack up (integration tier)
         run: docker compose -f docker-compose.test.yml up -d --wait
       - run: pnpm test:integration
