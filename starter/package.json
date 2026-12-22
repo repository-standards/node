@@ -12,7 +12,7 @@
     "start": "pnpm db:init && turbo run start",
     "db:init": "pnpm --filter @starter/auth db:init",
     "build": "turbo run build",
-    "check:all": "turbo run check:format check:types check:lint && pnpm check:format:styles",
+    "check:all": "turbo run check:format check:types check:lint && pnpm lint && pnpm check:format:styles",
     "check:types": "turbo run check:types",
     "check:lint": "turbo run check:lint",
     "check:format": "turbo run check:format",

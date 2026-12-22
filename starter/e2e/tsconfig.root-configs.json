@@ -1,0 +1,10 @@
+{
+  // The root configs have no package of their own to be typechecked in. A separate file,
+  // because `paths` is not only for tsc: Playwright applies the one in tsconfig.json to the
+  // specs it loads, and this mapping breaks them.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@playwright/test": ["./node_modules/@playwright/test"] }
+  },
+  "include": ["../playwright.config.ts", "../vitest.config.ts"]
+}

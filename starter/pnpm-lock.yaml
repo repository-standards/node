@@ -277,6 +277,12 @@ importers:
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
 
   packages/auth:
     dependencies:
