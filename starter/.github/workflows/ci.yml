@@ -1,9 +1,8 @@
 # Quality gate - format + types + lint, Turbo-cached. A TEMPLATE for an adopting repo
 # (this file does not run in the standard's own repo).
 #
-# Hardened per DECISIONS.md #11: explicit least-privilege permissions (the one place the
-# standard improves on stayget, whose ci.yml had no top-level permissions block), pnpm
-# store cache, and a frozen lockfile. Actions are pinned by full commit SHA (DECISIONS.md #11).
+# Hardened per DECISIONS.md #11: explicit least-privilege permissions, pnpm store cache, and a
+# frozen lockfile. Actions are pinned by full commit SHA (DECISIONS.md #11).
 
 name: ci
 
@@ -48,7 +47,7 @@ jobs:
       - name: Format, types, and lint
         run: pnpm check:all
       - name: Unit tests (the fast tier rides the fast gate)
-        run: pnpm test:unit
+        run: pnpm test:coverage
 
       # Also run the standard's compliance gate if the repo is aligned:
       # - name: Self-verify

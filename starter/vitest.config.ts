@@ -32,8 +32,12 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
-      // A floor on the paths that matter, not a vanity number (DECISIONS.md #9).
-      exclude: ["**/dist/**", "**/*.config.*", "**/*.d.ts", "e2e/**"],
+      // Without `include` only files a test happened to import are counted, and the number
+      // flatters itself. These are the modules the unit tier owns; pages, route handlers and
+      // the database are proven by the integration and e2e tiers.
+      include: ["apps/api/src/**/*.ts", "apps/web/src/lib/**/*.ts", "packages/auth/src/env.ts"],
+      // Just under what the suite measured when this was set. Raise it as the suite grows.
+      thresholds: { statements: 55, branches: 60, functions: 65, lines: 55 },
     },
   },
 });
