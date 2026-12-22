@@ -2,16 +2,15 @@
 // `pnpm test:e2e` is one self-contained command. Specs live in the top-level e2e/
 // workspace package because a journey crosses app and service boundaries.
 //
-// Starter note: webServer boots the DEV servers (`pnpm dev` = db init + web + api via
-// turbo) so e2e is zero-config on a fresh clone. A production-grade repo points this at
-// the BUILT app instead - swap the webServer commands for e.g.:
-//   { command: "pnpm --filter @starter/api start", url: "http://127.0.0.1:4000/api/health" },
-//   { command: "pnpm --filter web start", url: "http://127.0.0.1:3000" }
-// (build first; CI sets E2E_BASE_URL to skip local boot entirely).
+// Two targets. The default boots the DEV servers (`pnpm dev`), so e2e is zero-config on a
+// fresh clone. `pnpm test:e2e:built` runs the same journeys against the production build
+// (`pnpm build` first) - the one CI gates on. E2E_BASE_URL skips the local boot entirely.
 
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const isCI = !!process.env.CI;
+const isBuilt = process.env.E2E_TARGET === "built";
 
 export default defineConfig({
   testDir: "./e2e/tests",
@@ -35,9 +34,18 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "pnpm dev",
-        url: "http://127.0.0.1:3000",
-        reuseExistingServer: !isCI,
+        command: isBuilt ? "pnpm start" : "pnpm dev",
+        // Through the web app to the database, so both servers are up before the first test.
+        url: "http://127.0.0.1:3000/api/ready",
+        // A reused server could be the dev one, and the run would not test the build.
+        reuseExistingServer: !isCI && !isBuilt,
+        env: isBuilt
+          ? {
+              // A production boot refuses the development secret and trusts one origin.
+              BETTER_AUTH_SECRET: randomBytes(32).toString("base64"),
+              BETTER_AUTH_URL: "http://127.0.0.1:3000",
+            }
+          : {},
         timeout: 180_000,
         // Playwright's default SIGKILL stops turbo alone: turbo runs each dev task in its own
         // process group, so web and api would keep :3000/:4000 and the next local run would
