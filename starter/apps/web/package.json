@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "build": "next build && node scripts/copy-standalone-assets.mjs",
+    "start": "node .next/standalone/apps/web/server.js",
     "check:types": "tsc -p tsconfig.json --noEmit",
     "check:lint": "biome check .",
     "check:format": "biome format ."
