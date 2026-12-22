@@ -27,8 +27,7 @@ if (!/^[a-z0-9][a-z0-9-]*$/.test(RAW_TARGET)) {
 export const TARGET = RAW_TARGET;
 const IS_LOCAL = TARGET === "local";
 
-export const ORIGIN =
-  process.env.PERF_WEBAPP_URL ?? (IS_LOCAL ? "http://127.0.0.1:3000" : null);
+export const ORIGIN = process.env.PERF_WEBAPP_URL ?? (IS_LOCAL ? "http://127.0.0.1:3000" : null);
 
 if (!ORIGIN) {
   throw new Error(
