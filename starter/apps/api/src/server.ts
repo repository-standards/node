@@ -12,6 +12,7 @@ import rateLimit from "@fastify/rate-limit";
 import { assertAuthEnv } from "@starter/auth";
 import Fastify, { type FastifyError, type FastifyInstance, LogController } from "fastify";
 import { config } from "./config.ts";
+import { isEntryPoint } from "./lib/entry-point.ts";
 import { sessionGate } from "./middleware/session-gate.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { meRoutes } from "./routes/me.ts";
@@ -103,7 +104,7 @@ async function start(): Promise<void> {
 }
 
 // Only start when run directly, not when imported by a test.
-if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
   start().catch((err) => {
     console.error(err);
     process.exit(1);
