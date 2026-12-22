@@ -18,6 +18,7 @@ import { meRoutes } from "./routes/me.ts";
 
 export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
+    trustProxy: config.TRUST_PROXY.split(",").map((proxy) => proxy.trim()),
     logger: {
       level: config.LOG_LEVEL,
       // Redacted at the edge (DECISIONS.md #13): a leaked log line must never be a
@@ -56,7 +57,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     const status = error.statusCode ?? 500;
     if (status >= 500) request.log.error({ err: error }, "unhandled error");
     reply.status(status).send({
-      errorCode: error.code ?? "INTERNAL_ERROR",
+      errorCode: errorCode(status, error.code),
       message: status >= 500 ? "Internal Server Error" : error.message,
     });
   });
@@ -80,6 +81,13 @@ export async function buildServer(): Promise<FastifyInstance> {
   );
 
   return app;
+}
+
+function errorCode(status: number, code: string | undefined): string {
+  // The code of an unexpected failure (ENOTDIR, SCHEMA_MISMATCH) describes our internals.
+  if (status >= 500) return "INTERNAL_ERROR";
+  if (status === 429) return "RATE_LIMITED";
+  return code ?? "BAD_REQUEST";
 }
 
 async function start(): Promise<void> {
