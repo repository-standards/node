@@ -6,6 +6,8 @@ node_modules/
 out/
 dist/
 *.tsbuildinfo
+# Next rewrites it on every dev and every build, with different contents
+next-env.d.ts
 
 # task runner / test artifacts
 .turbo/
