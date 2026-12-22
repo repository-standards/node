@@ -14,23 +14,11 @@ services:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: test
     ports:
-      - "55432:5432" # non-default host port - won't clash with a local dev Postgres
+      - "127.0.0.1:55432:5432" # loopback only; non-default port - won't clash with a dev Postgres
     tmpfs:
       - /var/lib/postgresql/data # disposable; nothing survives teardown
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U test -d test"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  redis:
-    image: redis:7.4.10-alpine
-    ports:
-      - "56379:6379" # non-default host port
-    tmpfs:
-      - /data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30
