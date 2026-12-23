@@ -5,7 +5,8 @@
   ],
   "reference-implementation": [
     "starter/**",
-    ".github/workflows/starter-boot.yml"
+    ".github/workflows/starter-boot.yml",
+    ".github/workflows/starter-boot-weekly.yml"
   ],
   "adoption-path": [
     "ADAPTING.md",

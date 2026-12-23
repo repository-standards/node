@@ -9,9 +9,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # npm-publish.yml waits for this job before it publishes
 
 concurrency:
-  group: spec-guard-${{ github.ref }}
+  # In a called run github.workflow is the caller's name. Without it the push run and the run
+  # npm-publish.yml calls share a group, and one cancels the other.
+  group: spec-guard-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

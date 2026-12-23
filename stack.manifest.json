@@ -46,9 +46,9 @@
     {
       "path": "vitest.config.ts",
       "altPaths": ["packages/*/vitest.config.ts", "apps/*/vitest.config.ts"],
-      "purpose": "unit and integration tiers as separate Vitest projects - the tiers are the requirement, not the path: a workspace whose packages each configure them satisfies it in a package (altPaths), and a root projects config on top of those runs every suite twice",
+      "purpose": "unit and integration tiers as separate Vitest projects - the tiers are the requirement, not the path: a workspace whose packages each configure them satisfies it in a package (altPaths), and a root projects config on top of those runs every suite twice. Expected wherever vitest is a dependency; not required, because the manifest schema has no way to say 'only when vitest is a dependency' and a repository without vitest has nothing to configure",
       "adapt": "merge",
-      "required": true,
+      "required": false,
       "profile": "core",
       "rule": "DECISIONS#9"
     },
