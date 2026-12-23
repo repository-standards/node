@@ -59,6 +59,10 @@ const block = args.includes("--block");
 const audit = args.includes("--audit");
 const baseIdx = args.indexOf("--base");
 const base = baseIdx >= 0 ? args[baseIdx + 1] : null;
+if (baseIdx >= 0 && (!base || base.startsWith("-"))) {
+  console.error("spec-guard: --base needs a ref (for example --base main)");
+  process.exit(2);
+}
 
 const MAP = "specs/capability-map.json";
 if (!existsSync(MAP)) {
@@ -66,7 +70,15 @@ if (!existsSync(MAP)) {
   process.exit(0);
 }
 
-const sh = (c) => execSync(c, { encoding: "utf8" }).trim();
+const sh = (c) => {
+  try {
+    return execSync(c, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch (e) {
+    const why = String(e.stderr || e.message).trim().split("\n")[0];
+    console.error(`spec-guard: git could not answer (${c.slice(0, 60)}): ${why}`);
+    process.exit(1);
+  }
+};
 
 // A dependency tree that got committed is not this repo's code, and the audit's filesystem
 // walk already knew that - but every other path list here comes from git, which does not.
@@ -327,12 +339,15 @@ if (audit) {
 // a retirement, not an edit - is still a change that must land with a spec update
 // (R11). Excluding it let a capability's code disappear with the spec never
 // touched, and spec-guard reported OK on the PR that did it.
+//
+// `--no-renames` for the same reason: with rename detection on, a moved file is listed
+// under its new path only, so code leaving a capability never matches the globs it left.
 let raw;
-if (staged) raw = sh(`${GIT} diff --cached --name-only --diff-filter=ACDMR`);
-else if (base) raw = sh(`${GIT} diff --name-only --diff-filter=ACDMR ${base}...HEAD`);
+if (staged) raw = sh(`${GIT} diff --cached --name-only --no-renames --diff-filter=ACDM`);
+else if (base) raw = sh(`${GIT} diff --name-only --no-renames --diff-filter=ACDM ${base}...HEAD`);
 // A file not yet added is still a change: locally the guard has to fire before
 // `git add`, not only in CI where everything is tracked.
-else raw = `${sh(`${GIT} diff --name-only --diff-filter=ACDMR HEAD`)}\n${sh(`${GIT} ls-files --others --exclude-standard`)}`;
+else raw = `${sh(`${GIT} diff --name-only --no-renames --diff-filter=ACDM HEAD`)}\n${sh(`${GIT} ls-files --others --exclude-standard`)}`;
 const changed = [...new Set(raw.split("\n").filter(Boolean))];
 const files = changed.filter((f) => !isVendored(f));
 // Say when the guard dropped paths, for the same reason it says when it decided not to
@@ -374,7 +389,7 @@ const gitShow = (spec) => {
 const beforeRef = base
   ? (() => {
       try {
-        return sh(`git merge-base ${base} HEAD`);
+        return execSync(`git merge-base ${base} HEAD`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
       } catch {
         return base;
       }
@@ -402,20 +417,73 @@ const shapeChanged = (f, dataKeys = []) => {
   return changed;
 };
 
+// What counts as updating a capability's spec: words changed in its spec.md, or in a named
+// sub-spec it already had. Engine scaffolding, a deletion and reflowed whitespace say nothing
+// about behaviour. A NEW sub-spec does not count on its own, or any stray markdown file
+// dropped in the folder would pass for an update.
+const NOT_A_SPEC = /\/(plan|tasks|research|data-model|quickstart|readme)\.md$|\.template\.|^specs\/[^/]+\/(checklists|contracts)\//i;
+const words = (s) => s.replace(/\s+/g, "");
+const specTouched = (cap) =>
+  files.some((f) => {
+    if (!f.startsWith(`specs/${cap}/`) || !f.endsWith(".md") || NOT_A_SPEC.test(f)) return false;
+    const now = afterOf(f);
+    if (now === null) return false;
+    const before = gitShow(`${beforeRef}:${f}`);
+    if (before === null && f !== `specs/${cap}/spec.md`) return false;
+    return words(now) !== words(before ?? "");
+  });
+
+const couplesTo = (entries, f) =>
+  // A content-coupled glob wins over a shape-coupled one matching the same file.
+  entries.filter((e) => !e.excludes && e.re.test(f)).some((e) => e.couples !== "shape" || shapeChanged(f, e.dataKeys ?? []));
+
 const violations = [];
 const dataOnly = new Set();
 for (const [cap, entries] of Object.entries(compiled)) {
-  const specTouched = files.some((f) => f.startsWith(`specs/${cap}/`));
   const codeTouched = files.some((f) => {
     if (f.startsWith("specs/")) return false;
     if (!claimed(entries, f)) return false; // not this capability's, or handed to a sibling
-    const matched = entries.filter((e) => !e.excludes && e.re.test(f));
-    // A content-coupled glob wins over a shape-coupled one matching the same file.
-    const couples = matched.some((e) => e.couples !== "shape" || shapeChanged(f, e.dataKeys ?? []));
+    const couples = couplesTo(entries, f);
     if (!couples) dataOnly.add(f);
     return couples;
   });
-  if (codeTouched && !specTouched) violations.push(cap);
+  if (codeTouched && !specTouched(cap)) violations.push(cap);
+}
+
+// The map is part of the change being checked, so it cannot be the only witness to who owns
+// the code: an exclusion, a repointed glob or a dropped entry added beside the edit it covers
+// would release that edit from its spec. A changed file the map claimed before this change
+// and nobody claims after it is held to the capability that had it. One handed to another
+// capability is that capability's now, and the loop above already asked for its spec.
+const baseClaims = () => {
+  let was;
+  try {
+    was = JSON.parse(gitShow(`${beforeRef}:${MAP}`));
+  } catch {
+    return [];
+  }
+  // Read leniently: a malformed earlier map is not something this change can fix.
+  return Object.entries(was ?? {})
+    .filter(([cap, entries]) => !cap.startsWith("$") && Array.isArray(entries))
+    .map(([cap, entries]) => [
+      cap,
+      entries
+        .map((e) => (typeof e === "string" ? { glob: e } : e))
+        .filter((e) => typeof e?.glob === "string")
+        .map((e) => {
+          const excludes = e.glob.startsWith("!");
+          return { ...e, excludes, dataKeys: Array.isArray(e.dataKeys) ? e.dataKeys : [], re: globToRegExp(excludes ? e.glob.slice(1) : e.glob) };
+        }),
+    ]);
+};
+const released = [];
+const orphaned = files.filter((f) => !f.startsWith("specs/") && !Object.values(compiled).some((entries) => claimed(entries, f)));
+for (const [cap, entries] of orphaned.length ? baseClaims() : []) {
+  const left = orphaned.filter((f) => claimed(entries, f) && couplesTo(entries, f));
+  if (!left.length || violations.includes(cap) || specTouched(cap)) continue;
+  // The whole capability removed - code, map entry and spec together - leaves no spec to update.
+  if (!(cap in map) && afterOf(`specs/${cap}/spec.md`) === null && left.every((f) => afterOf(f) === null)) continue;
+  released.push({ cap, left });
 }
 
 // Changed code the map does not describe at all. The loop above can only fire on a file
@@ -448,14 +516,21 @@ const unclaimedChanges =
 for (const f of [...dataOnly].sort())
   console.log(`spec-guard: note - ${f} changed as data, key shape unchanged - no spec coupling`);
 
-if (violations.length === 0 && unclaimedChanges.length === 0) {
+if (violations.length === 0 && released.length === 0 && unclaimedChanges.length === 0) {
   console.log("spec-guard: OK");
   process.exit(0);
 }
 
 if (violations.length) {
   console.error("\nspec-guard: code changed in these capabilities without a spec update:");
-  for (const v of violations) console.error(`  - ${v}   (update specs/${v}/ or state why no change is needed)`);
+  for (const v of violations) console.error(`  - ${v}   (update specs/${v}/spec.md - scaffolding, a deletion or whitespace is not an update)`);
+}
+
+if (released.length) {
+  console.error(`\nspec-guard: ${MAP} stopped claiming code in the same change that touches it:`);
+  for (const { cap, left } of released)
+    console.error(`  - ${cap}   ${left.slice(0, 5).join(", ")}${left.length > 5 ? `, ... and ${left.length - 5} more` : ""}`);
+  console.error("Say in the capability's spec.md where that behaviour went, or narrow the map in a change of its own.");
 }
 
 if (unclaimedChanges.length) {
