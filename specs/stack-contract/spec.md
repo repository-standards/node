@@ -105,6 +105,8 @@ behind the one-drift-number promise in Success metric above.
 - `stack.manifest.json`'s `version` equals `VERSION`. The package is stamped from `VERSION` at
   publish time and the check compares an adopter's manifest copy with it, so the publish job
   refuses to publish while the two differ.
+- A publish waits for the same `spec-guard` job a pull request has to pass, run on the commit
+  being published, and happens only from `main`.
 - The package is the only way to track this layer, never a precondition for adopting it.
   Every adopter-facing document that describes staying current names both packages -
   `@repositorystandards/core` and this one - pinned exactly, with both `check` bins in CI,
@@ -115,7 +117,7 @@ behind the one-drift-number promise in Success metric above.
 - An entry is `required` only where its absence is itself the deviation. Where a decision can
   be satisfied at another path - one config per workspace package rather than one at the
   root - the entry names those paths in `altPaths`. Where the schema cannot express the other
-  path, the entry is optional, because a required entry there manufactures drift for a
+  path, or the condition under which the entry applies, the entry is optional, because a required entry there manufactures drift for a
   repository that did nothing wrong, and an exception recording it buries the cases that mean
   something.
 
@@ -133,8 +135,10 @@ behind the one-drift-number promise in Success metric above.
   the next update of this layer runs, then the delta is computed from that commit and every
   entry is enumerated, rather than from the version string with the `merge` entries unlisted.
 - **Tiers per package** - Given a workspace that configures the test tiers in each package and carries no root
-  `vitest.config.ts`, when the verifier runs, then the required entry is satisfied by the
+  `vitest.config.ts`, when the verifier runs, then the entry is satisfied by the
   package configs its `altPaths` name, and the repository records no exception for it.
+- **No vitest, no config** - Given a repository that has no vitest and no `vitest.config.ts`,
+  when the verifier runs, then the entry is a note, not drift, and no exception is needed.
 - **A bump is not the update** - Given an adopting repository whose dependency bot raised
   `@repositorystandards/node` past the `version` its stack manifest records, when
   `repository-standards-node check` runs, then it exits 1 and names `update-to-latest`, and it

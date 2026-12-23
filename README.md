@@ -101,7 +101,7 @@ being one here.
 
 ## Staying current
 
-This repo's own CI boots the starter weekly (`starter-boot.yml`) - "boot-verified"
+This repo's own CI boots the starter weekly (`starter-boot-weekly.yml`) - "boot-verified"
 is a pulse, not a plaque. The link to the core is a pointer, not a version lock
 (core ADR-022): this repo depends on the core's manifest contract, which changes
 rarely and deliberately - when the core breaks it, chasing that is this repo's

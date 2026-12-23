@@ -1,0 +1,13 @@
+# The heartbeat of the starter: the same boot as on a change, once a week.
+# In its own file because GitHub disables a workflow with a `schedule` after 60 days without
+# repository activity. Here that costs the heartbeat, not the required check `boot`.
+name: starter-boot-weekly
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  heartbeat:
+    uses: ./.github/workflows/starter-boot.yml

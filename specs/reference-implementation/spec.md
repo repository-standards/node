@@ -38,8 +38,9 @@ test tiers (unit and integration under Vitest, end to end under Playwright); rea
 dependencies in Docker rather than mocks; and a local Lighthouse perf budget.
 
 The boot workflow [`.github/workflows/starter-boot.yml`](../../.github/workflows/starter-boot.yml)
-is in scope because it is what makes the tree evidence: a weekly heartbeat plus a run on
-every change, exercising the supply-chain policy, the integration tier against the real test
+is in scope because it is what makes the tree evidence: a run on every change, plus the weekly
+heartbeat [`starter-boot-weekly.yml`](../../.github/workflows/starter-boot-weekly.yml) that
+calls the same job, exercising the supply-chain policy, the integration tier against the real test
 stack, and the marquee journey end to end.
 
 ## Out of scope
@@ -70,6 +71,8 @@ stack, and the marquee journey end to end.
   scheduled run - long enough to see the next weekly run. A scheduled run that did not happen
   counts as failed: GitHub switches off schedules in a quiet repository, and it had switched
   this one off by 2026-12-20 without turning anything red.
+- The schedule lives in its own workflow file. GitHub disables the whole file that carries it,
+  and `boot` is a required check: in one file, a quiet repository could merge nothing.
 - A heartbeat still red after 14 days costs the claim. The maintainer removes "boot-verified"
   from the pages that say it and opens an issue in the core asking for this stack to be
   delisted. Delisting itself is the core's decision, because the registry is the core's file.
@@ -102,7 +105,7 @@ stack, and the marquee journey end to end.
 ## Acceptance criteria
 
 - **Boots on every run** - Given the starter as committed, when `starter-boot.yml` runs on a
-  change or on its schedule, then sign-up through to the dashboard passes end to end.
+  change or `starter-boot-weekly.yml` calls it on the schedule, then sign-up through to the dashboard passes end to end.
 - **The build boots** - Given `pnpm build`, when `pnpm start` runs with a private
   `BETTER_AUTH_SECRET`, then the same journey passes and static files are served.
 - **No public secret in production** - Given `BETTER_AUTH_SECRET` unset or equal to the

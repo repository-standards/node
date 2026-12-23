@@ -5,8 +5,11 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 6 * * 1" # weekly heartbeat - the claim needs a pulse
+  workflow_dispatch:
+  # The weekly heartbeat calls this from starter-boot-weekly.yml. Never add a `schedule` here:
+  # GitHub disables a scheduled workflow after 60 days without repository activity, and `boot`
+  # is a required check, so a disabled file blocks every pull request.
+  workflow_call:
 permissions:
   contents: read
 jobs:
