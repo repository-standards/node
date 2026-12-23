@@ -91,6 +91,10 @@ assert "DB guard denies a payload that does not parse as JSON" \
 echo "== remote-database write guard"
 check "${DB}" DENY  'psql -h prod-db.example.com -U admin -c "DELETE FROM users"'
 check "${DB}" DENY  "psql -h prod-db.example.com -U admin -f migration.sql"
+check "${DB}" DENY  "echo -h prod-db.example.com -c 'DELETE FROM users' | xargs psql"
+check "${DB}" DENY  "cat hosts.txt | xargs -I{} psql -h {} -c 'DROP TABLE t'"
+check "${DB}" allow "cat ids.txt | xargs -I{} psql -h localhost -c 'DELETE FROM t WHERE id = {}'"
+check "${DB}" allow "git ls-files | xargs grep psql"
 check "${DB}" DENY  "psql postgresql://admin:pw@prod-db.example.com/db -c 'CREATE TABLE t (id int)'"
 check "${DB}" DENY  "psql -h prod-db.example.com -d db < schema.sql"
 check "${DB}" DENY  "psql -h 10.0.0.5 -c 'TRUNCATE landlord_rollout_state'"
@@ -269,6 +273,12 @@ else
   runner - - DENY  'DB_HOST=prod-db.example.com python manage.py migrate'
   runner - - DENY  'DB_HOST=prod-db.example.com alembic upgrade head'
   runner - - DENY  'DB_HOST=prod-db.example.com flyway migrate'
+  runner - - DENY  'DATABASE_URL=postgres://prod-db.example.com/app goose up'
+  runner - - DENY  'DATABASE_URL=postgres://prod-db.example.com/app sqlx migrate run'
+  runner - - DENY  'DATABASE_URL=postgres://prod-db.example.com/app diesel migration run'
+  runner - - DENY  'DATABASE_URL=postgres://prod-db.example.com/app node-pg-migrate up'
+  runner - - DENY  'DATABASE_URL=postgres://prod-db.example.com/app migrate -path db up'
+  runner - - allow 'DATABASE_URL=postgres://localhost/app goose up'
   runner - - DENY  'DB_HOST=prod-db.example.com dotnet ef database update'
   runner - - DENY  'DB_HOST=prod-db.example.com mix ecto.migrate'
   runner - - DENY  'DB_HOST=prod-db.example.com docker compose exec app pnpm migrate'
@@ -345,11 +355,134 @@ else
   runner - - DENY  'docker compose exec app pnpm migrate'
   runner - - allow 'pnpm migrate:status'
 
+# A client or inline code handed a variable: the repo's env files and the environment say where
+# it points. Local is local work; remote, mixed or unset stays denied.
+echo "== remote-database write guard: a variable resolved through the env files"
+runner url-local.env - allow 'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner url-local.env - allow 'psql "$DATABASE_URL" -f migration.sql'
+runner url-local.env - allow 'psql "$DATABASE_URL" < dump.sql'
+runner url.env - DENY  'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner "url-local.env url.env" - DENY  'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner - - DENY  'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner url-local.env - DENY  'psql "$OTHER_URL" -c "DELETE FROM users"'
+runner - DATABASE_URL=postgres://u:p@localhost/app allow 'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner - DATABASE_URL=postgres://u:p@prod.example.com/app DENY  'psql "$DATABASE_URL" -c "DELETE FROM users"'
+runner url-local.env - allow "node -e \"const {Client}=require('pg'); const c=new Client(process.env.DATABASE_URL); c.query('DELETE FROM users')\""
+runner url.env - DENY  "node -e \"const {Client}=require('pg'); const c=new Client(process.env.DATABASE_URL); c.query('DELETE FROM users')\""
+runner url-local.env - allow $'python3 - <<EOF\nimport psycopg2, os\npsycopg2.connect(os.environ[\'DATABASE_URL\']).cursor().execute(\'DROP TABLE x\')\nEOF'
+
   rm -f "${ENVDIR}"/*.env
   rmdir "${ENVDIR}"
 fi
 
 PUSH=no-force-push.sh
+# A connection string in a variable, a service file entry, and the clients and inline code whose
+# writes are not SQL. What cannot be resolved here is treated as remote; a local target passes.
+echo "== remote-database write guard: unresolved targets and other clients"
+check "${DB}" DENY  'psql $DATABASE_URL -c "DELETE FROM users"'
+check "${DB}" DENY  "psql \"\$DATABASE_URL\" -c 'DROP TABLE x'"
+check "${DB}" DENY  'psql "$PROD_URL" -c "UPDATE users SET admin=true"'
+check "${DB}" DENY  'psql -d "$DATABASE_URL" -f migration.sql'
+check "${DB}" DENY  'psql -tAc "DELETE FROM users" "${DATABASE_URL}"'
+check "${DB}" allow 'psql "$DATABASE_URL" -c "SELECT 1"'
+check "${DB}" allow 'export DATABASE_URL=postgres://u:p@localhost/app; psql "$DATABASE_URL" -c "DELETE FROM users"'
+check "${DB}" DENY  'export DATABASE_URL=postgres://u:p@prod.example.com/app; psql "$DATABASE_URL" -c "DELETE FROM users"'
+check "${DB}" allow 'psql -h localhost -U "$PGUSER" -c "DELETE FROM users"'
+check "${DB}" allow 'docker exec db psql -U postgres -d "$POSTGRES_DB" -c "DROP TABLE t"'
+check "${DB}" DENY  'source .env; psql "$DATABASE_URL" -c "DROP TABLE t"'
+check "${DB}" DENY  'psql service=prod -c "DELETE FROM users"'
+check "${DB}" DENY  'psql "service=prod" -c "DELETE FROM users"'
+check "${DB}" DENY  'PGSERVICE=prod psql -c "DELETE FROM users"'
+check "${DB}" DENY  'export PGSERVICE=prod; psql -c "DELETE FROM users"'
+check "${DB}" allow 'psql service=prod -c "SELECT 1"'
+check "${DB}" DENY  'mongosh "mongodb+srv://u:p@prod.example.com/app" --eval "db.users.drop()"'
+check "${DB}" DENY  'mongosh "mongodb+srv://u:p@prod.example.com/app" --eval "db.users.deleteMany({})"'
+check "${DB}" DENY  'mongosh "$MONGO_URL" --eval "db.users.deleteMany({})"'
+check "${DB}" DENY  'mongosh prod.example.com/app --eval "db.users.drop()"'
+check "${DB}" allow 'mongosh "mongodb://localhost:27017/app" --eval "db.users.drop()"'
+check "${DB}" allow 'mongosh app --eval "db.users.drop()"'
+check "${DB}" allow 'mongosh "mongodb+srv://u:p@prod.example.com/app" --eval "db.users.countDocuments()"'
+check "${DB}" DENY  'redis-cli -h cache.prod FLUSHALL'
+check "${DB}" DENY  'redis-cli -u "$REDIS_URL" DEL k'
+check "${DB}" DENY  'redis-cli -u redis://cache.prod:6379 SET a b'
+check "${DB}" DENY  'echo FLUSHALL | redis-cli -h cache.prod'
+check "${DB}" allow 'redis-cli -h cache.prod GET k'
+check "${DB}" allow 'redis-cli -h cache.prod INFO'
+check "${DB}" allow 'redis-cli FLUSHALL'
+check "${DB}" allow 'redis-cli -h 127.0.0.1 -n 2 FLUSHDB'
+check "${DB}" DENY  "node -e \"const {Client}=require('pg'); const c=new Client(process.env.DATABASE_URL); c.query('DELETE FROM users')\""
+check "${DB}" DENY  "node -e \"const {Client}=require('pg'); const c=new Client({host:'prod.example.com'}); c.query('DELETE FROM users')\""
+check "${DB}" allow "node -e \"const {Client}=require('pg'); const c=new Client({host:'localhost'}); c.query('DELETE FROM users')\""
+check "${DB}" allow "node -e \"const m=new Map(); m.delete('a')\""
+check "${DB}" DENY  "python3 -c \"import psycopg2; psycopg2.connect('host=prod.example.com').cursor().execute('DROP TABLE x')\""
+check "${DB}" DENY  $'python3 - <<EOF\nimport psycopg2, os\npsycopg2.connect(os.environ[\'DATABASE_URL\']).cursor().execute(\'DROP TABLE x\')\nEOF'
+check "${DB}" DENY  'fly postgres connect -a prod-db -c "DROP TABLE users"'
+check "${DB}" allow 'git commit -m "docs: never run psql -h prod.example.com -c DROP TABLE"'
+check "${DB}" DENY  'psql "postgres://$U:$P@prod.example.com/app" -c "DELETE FROM x"'
+check "${DB}" DENY  'psql "postgres://u:p@$HOST/app" -c "DELETE FROM x"'
+check "${DB}" DENY  'psql -h "$HOST" -c "DELETE FROM x"'
+check "${DB}" DENY  'psql -h $DB_HOST -d app -c "DELETE FROM x"'
+check "${DB}" allow 'psql -h "$HOST" -c "SELECT 1"'
+check "${DB}" DENY  'psql "$(cat url.txt)" -c "DELETE FROM x"'
+check "${DB}" DENY  'psql $(fly secrets get URL) -c "DELETE FROM x"'
+check "${DB}" DENY  'cat dump.sql | psql "$DATABASE_URL"'
+check "${DB}" DENY  'psql "$DATABASE_URL" < dump.sql'
+check "${DB}" DENY  $'psql "$DATABASE_URL" <<EOF\nDELETE FROM users;\nEOF'
+check "${DB}" allow $'psql -U postgres app <<EOF\nDELETE FROM users;\nEOF'
+check "${DB}" allow 'psql -h localhost app < dump.sql'
+check "${DB}" allow 'psql "postgres://localhost/app" -c "DELETE FROM x"'
+check "${DB}" allow 'docker exec -i db psql -U u -d app -c "INSERT INTO x VALUES (1)"'
+check "${DB}" allow 'psql -U "$PGUSER" -d app -c "DELETE FROM x"'
+check "${DB}" allow 'psql -v id="$ID" -d app -c "DELETE FROM x WHERE id=:id"'
+check "${DB}" allow 'createdb foo; psql foo -c "CREATE TABLE x()"'
+check "${DB}" DENY  'pg_restore -d "$DATABASE_URL" dump.tar'
+check "${DB}" allow 'pg_restore -d app dump.tar'
+check "${DB}" DENY  'mysql -h "$H" -e "DROP TABLE x"'
+check "${DB}" allow 'mysql -uroot app -e "DROP TABLE x"'
+check "${DB}" DENY  'mysqlsh "$MYSQL_URL" --sql -e "DROP TABLE x"'
+check "${DB}" DENY  'mongorestore --uri "$MONGO_URL" dump/'
+check "${DB}" DENY  'mongorestore --uri mongodb+srv://u:p@prod.example.com dump/'
+check "${DB}" allow 'mongorestore dump/'
+check "${DB}" DENY  'mongosh --host prod.example.com --eval "db.x.insertOne({})"'
+check "${DB}" allow 'mongosh --host localhost --eval "db.x.insertOne({})"'
+check "${DB}" DENY  'valkey-cli -h cache.prod SET a b'
+check "${DB}" DENY  "bash -c 'psql \"\$DATABASE_URL\" -c \"DROP TABLE x\"'"
+check "${DB}" DENY  "ssh prod \"psql -h db.prod.example.com -c 'DROP TABLE x'\""
+check "${DB}" allow 'psql "$DATABASE_URL" -c "SELECT count(*) FROM updates"'
+check "${DB}" allow 'grep -rn "mongosh" . | head'
+check "${DB}" allow 'redis-cli ping'
+check "${DB}" allow 'redis-cli -u redis://localhost:6379 SET a b'
+check "${DB}" allow 'node scripts/build.js'
+check "${DB}" allow "node -e \"console.log(require('./package.json').version)\""
+check "${DB}" allow "python3 -c \"import json; json.dump({}, open('x','w'))\""
+check "${DB}" allow $'git commit -m "$(cat <<\'EOF\'\ndocs: ban it\n\nDon\'t run git push --force; use gh secret set elsewhere.\npsql -h prod.example.com -c "DROP TABLE x"\nEOF\n)"'
+check "${DB}" allow "gh issue create --title \"x\" --body \"gh secret set is blocked; psql -h prod.example.com -c 'DROP TABLE x'\""
+
+echo "== remote-database write guard: migration CLIs judged by their own flags"
+runner - - DENY  'DATABASE_URL=postgres://u:p@prod.example.com/app npx drizzle-kit push'
+runner - - allow 'DATABASE_URL=postgres://u:p@localhost/app npx drizzle-kit push'
+runner - - allow 'npx drizzle-kit generate'
+runner - - DENY  'supabase db push --db-url postgres://u:p@prod.example.com/app'
+runner - - DENY  'supabase db push'
+runner - - allow 'supabase db push --local'
+runner - - allow 'supabase db reset'
+runner - - DENY  'supabase db reset --linked'
+runner - - DENY  'flyway -url=jdbc:postgresql://prod.example.com/app migrate'
+runner - - allow 'flyway -url=jdbc:postgresql://localhost/app migrate'
+runner - - DENY  'atlas schema apply -u postgres://u:p@prod.example.com/app --to file://schema.hcl'
+runner - - allow 'atlas schema apply -u postgres://u:p@localhost/app --to file://schema.hcl'
+runner - - DENY  'atlas migrate apply --url "$DATABASE_URL"'
+runner - - DENY  'dbmate -u postgres://u:p@prod.example.com/app up'
+runner - - DENY  'dbmate --url "$DATABASE_URL" up'
+runner - - allow 'dbmate -u postgres://u:p@localhost/app up'
+runner - - allow 'dbmate -u postgres://u:p@prod.example.com/app status'
+runner - - DENY  'DATABASE_URL=postgres://u:p@prod.example.com/app node scripts/seed.js'
+runner - - allow 'npx eslint scripts/seed.js'
+runner - - DENY  'DATABASE_URL=postgres://u:p@prod.example.com/app npx prisma migrate deploy'
+runner - - allow 'DATABASE_URL=postgres://u:p@localhost/app npx prisma migrate dev'
+runner - - DENY  'env DATABASE_URL=postgres://u:p@prod.example.com/app dbmate up'
+
+
 echo "== force-push guard: malformed payload fails closed"
 assert "force-push guard denies a payload that does not parse as JSON" \
   DENY "$(score_raw "${PUSH}" 'not json at all')"
@@ -383,6 +516,110 @@ check "${PUSH}" allow "git commit -m 'do not force push'"
 check "${PUSH}" allow "git commit --amend --no-edit && git push origin feature"
 
 SEC=no-ci-secret-writes.sh
+# The guard judges the words the shell would run, so quoting neither hides a push nor makes a
+# message that mentions one into a push.
+echo "== force-push guard: words, not text"
+check "${PUSH}" DENY  'git push --mirror'
+check "${PUSH}" DENY  'git push --prune origin "refs/heads/*:refs/heads/*"'
+check "${PUSH}" DENY  'git -c remote.origin.push=+refs/heads/main:refs/heads/main push'
+check "${PUSH}" DENY  'git -c "remote.origin.push=+refs/heads/main" push'
+check "${PUSH}" DENY  'git -c remote.origin.mirror=true push'
+check "${PUSH}" DENY  'git push origin "+main"'
+check "${PUSH}" DENY  "git push origin '+main:main'"
+check "${PUSH}" DENY  'git push origin +@:main'
+check "${PUSH}" DENY  'git push origin ":main"'
+check "${PUSH}" DENY  'git --work-tree . push --force'
+check "${PUSH}" DENY  'git -C "my dir" push --force'
+check "${PUSH}" DENY  'git "push" --force'
+check "${PUSH}" DENY  'git push "--force"'
+check "${PUSH}" DENY  'git pu\sh --force'
+check "${PUSH}" DENY  '"git" push -f'
+check "${PUSH}" DENY  'sh -c "git push -f"'
+check "${PUSH}" DENY  'F=--force; git push $F'
+check "${PUSH}" DENY  'git push $(echo --force) origin main'
+check "${PUSH}" DENY  'git push --forc origin main'
+check "${PUSH}" DENY  'git send-pack --force origin main'
+check "${PUSH}" DENY  "git -c alias.p='push --force' p"
+check "${PUSH}" DENY  "git config alias.p '!git push --force'"
+check "${PUSH}" DENY  $'bash <<EOF\ngit push --force\nEOF'
+check "${PUSH}" DENY  'echo "git push --force" | bash'
+check "${PUSH}" DENY  $'cat <<EOF | sh\ngit push --force\nEOF'
+check "${PUSH}" DENY  'if true; then git push --force; fi'
+check "${PUSH}" DENY  '(git push --force)'
+check "${PUSH}" DENY  '{ git push --force; }'
+check "${PUSH}" DENY  'true & git push --force'
+check "${PUSH}" DENY  'find . -maxdepth 0 -exec git push --force \;'
+check "${PUSH}" DENY  'git rebase -x "git push --force" main'
+check "${PUSH}" DENY  "python3 -c \"import subprocess; subprocess.run(['git','push','--force'])\""
+check "${PUSH}" DENY  'x=$(git push --force)'
+check "${PUSH}" DENY  'echo "$(git push --force)"'
+check "${PUSH}" DENY  "echo \"it's\" \"\`git push --force\`\""
+check "${PUSH}" DENY  $'cat <<EOF\n$(git push --force)\nEOF'
+check "${PUSH}" DENY  '/usr/bin/git push --force'
+check "${PUSH}" DENY  'xargs git push --force'
+check "${PUSH}" DENY  'echo --force | xargs git push origin main'
+check "${PUSH}" DENY  'echo push --force | xargs git'
+check "${PUSH}" DENY  'echo --force | parallel git push'
+check "${PUSH}" allow 'git ls-files | xargs git add'
+check "${PUSH}" allow 'echo main | xargs git log'
+check "${PUSH}" DENY  'timeout 60 git push --force'
+check "${PUSH}" allow 'git push origin HEAD:$(git branch --show-current | cut -d / -f 2)'
+check "${PUSH}" allow 'git push origin "refs/heads/x:refs/heads/x"'
+check "${PUSH}" allow 'git push -o ci.skip origin main'
+check "${PUSH}" allow 'git push origin :'
+check "${PUSH}" allow 'git push --follow-tags --progress origin main'
+check "${PUSH}" allow 'git stash push -u -m "a"'
+check "${PUSH}" allow 'git commit -m "docs: explain why git push --force is banned"'
+check "${PUSH}" allow "git commit -m \"it's banned: git push --force; git push -f\""
+check "${PUSH}" allow $'git commit -m "$(cat <<\'EOF\'\ndocs: ban it\n\nDon\'t run git push --force; use gh secret set elsewhere.\npsql -h prod.example.com -c "DROP TABLE x"\nEOF\n)"'
+check "${PUSH}" allow $'git commit -F - <<\'EOF\'\ngit push --force isn\'t allowed\nEOF'
+check "${PUSH}" allow 'grep -rn "git push --force" docs/'
+check "${PUSH}" allow 'if grep -q "git push --force" docs/x; then echo yes; fi'
+check "${PUSH}" allow $'cat > notes.md <<\'EOF\'\ngit push --force\nEOF'
+check "${PUSH}" allow 'echo ok # git push --force'
+check "${PUSH}" allow "gh pr create --title \"ban git push --force\" --body \"don't: git push origin +main\""
+check "${PUSH}" allow "gh issue create --title \"x\" --body \"gh secret set is blocked; psql -h prod.example.com -c 'DROP TABLE x'\""
+check "${PUSH}" allow 'npm run build && git push origin feature'
+check "${PUSH}" allow 'git push -u origin feature/delete-things'
+check "${PUSH}" allow 'git push origin feature:feature'
+check "${PUSH}" allow 'git push --set-upstream origin fix/force'
+check "${PUSH}" allow 'git push origin --tags'
+check "${PUSH}" allow 'git push --no-verify'
+check "${PUSH}" allow 'git log --grep "git push --force"'
+check "${PUSH}" allow 'git log -S"push --force" -- docs'
+check "${PUSH}" allow 'git push -n origin main'
+check "${PUSH}" allow 'git push --porcelain origin v1.0.0'
+check "${PUSH}" DENY  'git push -uf origin x'
+check "${PUSH}" DENY  'git push -fu origin x'
+check "${PUSH}" DENY  'git push -d origin x'
+check "${PUSH}" DENY  'git push origin --delete x'
+check "${PUSH}" DENY  'git --git-dir=.git push --force'
+check "${PUSH}" DENY  'git --no-pager push --force'
+check "${PUSH}" DENY  'GIT_DIR=.git git push --force'
+check "${PUSH}" DENY  'env -i git push --force'
+check "${PUSH}" DENY  'sudo -u me git push --force'
+check "${PUSH}" DENY  'nohup git push --force'
+check "${PUSH}" DENY  'eval "git push --force"'
+check "${PUSH}" DENY  'eval git push --force'
+check "${PUSH}" DENY  'env -S "git push --force"'
+check "${PUSH}" DENY  "git submodule foreach 'git push --force'"
+check "${PUSH}" DENY  'a=push; git $a --force'
+check "${PUSH}" DENY  "git \$'push' --force"
+check "${PUSH}" DENY  $'git push \\\n  --force'
+check "${PUSH}" DENY  'watch "git push --force"'
+check "${PUSH}" DENY  'git push origin "+refs/heads/*:refs/heads/*"'
+check "${PUSH}" DENY  "git push \"\$(printf '%s' +main)\""
+check "${PUSH}" DENY  "git push origin \"\$(printf ':%s' main)\""
+check "${PUSH}" DENY  "perl -e 'system(\"git push --force\")'"
+check "${PUSH}" DENY  "node -e \"require('child_process').execSync('git push --force')\""
+check "${PUSH}" allow $'python3 - <<\'EOF\'\nprint("no force here")\nEOF'
+check "${PUSH}" allow 'for b in a b; do git push origin $b; done'
+check "${PUSH}" allow 'case x in x) git push origin main;; esac'
+check "${PUSH}" allow 'git tag -a v1 -m "x" && git push origin v1'
+check "${PUSH}" allow 'git config --global push.default current'
+check "${PUSH}" allow "sed -i '' 's/git push --force/x/' docs/a.md"
+check "${PUSH}" allow 'node tools/gates.mjs --base main'
+
 echo "== CI secrets guard: malformed payload fails closed"
 assert "CI secrets guard denies a payload that does not parse as JSON" \
   DENY "$(score_raw "${SEC}" '{"tool_input":')"
@@ -405,6 +642,53 @@ check "${SEC}" DENY  "gh api -X PUT repos/o/r/actions/secrets/NAME --input -"
 check "${SEC}" DENY  "gh api --method PATCH repos/o/r/actions/variables/NAME -f value=x"
 check "${SEC}" allow "gh api repos/o/r/actions/secrets"
 check "${SEC}" allow "grep -rn 'gh api' docs/"
+
+echo "== CI secrets guard: words, not text"
+check "${SEC}" DENY  'gh -R o/r secret set X --body y'
+check "${SEC}" DENY  'gh --repo o/r secret set X'
+check "${SEC}" DENY  'gh --repo=o/r secret delete X'
+check "${SEC}" DENY  'gh secret -R o/r set X'
+check "${SEC}" DENY  'gh "secret" set X'
+check "${SEC}" DENY  'gh secret "set" X'
+check "${SEC}" DENY  'find . -maxdepth 0 -exec gh secret set X --body y \;'
+check "${SEC}" DENY  "awk 'BEGIN{system(\"gh secret set X --body y\")}'"
+check "${SEC}" DENY  'gh api "repos/o/r/actions/sec""rets/X" -X PUT'
+check "${SEC}" DENY  'P=secrets; gh api -X PUT repos/o/r/actions/$P/X'
+check "${SEC}" DENY  'gh api repos/o/r/actions/secrets/X -XPUT'
+check "${SEC}" DENY  "curl -X PUT -H \"Authorization: x\" https://api.github.com/repos/o/r/actions/secrets/X -d '{}'"
+check "${SEC}" DENY  'curl -sXDELETE https://api.github.com/repos/o/r/actions/variables/X'
+check "${SEC}" DENY  'curl -d @b.json "$GITHUB_API_URL/repos/o/r/actions/variables"'
+check "${SEC}" DENY  'bash -c "gh secret set X"'
+check "${SEC}" allow 'curl -s https://api.github.com/repos/o/r/actions/secrets'
+check "${SEC}" allow "curl -X POST https://api.github.com/repos/o/r/issues -d '{\"title\":\"secrets\"}'"
+check "${SEC}" allow 'gh -R o/r secret list'
+check "${SEC}" allow 'gh pr create --title "docs: how gh secret set works"'
+check "${SEC}" allow 'git commit -m "note: gh secret set is blocked"'
+check "${SEC}" allow 'gh api -X POST repos/o/r/issues -f title="rotate secrets"'
+check "${SEC}" allow "gh api repos/o/r/actions/secrets --jq '.secrets[].name'"
+check "${SEC}" allow 'gh api -X GET repos/o/r/actions/secrets -f per_page=100'
+check "${SEC}" allow 'gh pr merge 12 --rebase'
+check "${SEC}" allow 'gh pr comment 3 --body "run gh secret set yourself"'
+check "${SEC}" allow 'gh secret list -R o/r'
+check "${SEC}" allow 'gh variable get X'
+check "${SEC}" DENY  'GH_TOKEN=x gh secret set X'
+check "${SEC}" DENY  'gh variable set X --body y'
+check "${SEC}" DENY  'gh api --method=DELETE repos/o/r/actions/secrets/X'
+check "${SEC}" DENY  'gh api /orgs/o/actions/secrets/X -X PUT'
+check "${SEC}" DENY  'gh api repos/o/r/environments/prod/secrets/X -X PUT --input x'
+check "${SEC}" DENY  'gh api repos/o/r/actions/variables -f name=X -f value=y'
+check "${SEC}" DENY  'xargs gh secret set X'
+check "${SEC}" DENY  'echo set X | xargs gh secret'
+check "${SEC}" DENY  'echo secret set X | xargs gh'
+check "${SEC}" DENY  'echo -X PUT | xargs gh api repos/o/r/actions/secrets/X'
+check "${SEC}" allow 'echo o/r | xargs gh secret list -R'
+check "${SEC}" allow 'echo 12 | xargs gh pr view'
+check "${SEC}" DENY  'echo X | xargs -I{} gh secret set {}'
+check "${SEC}" DENY  'gh secret set X < file'
+check "${SEC}" DENY  'wget --method=PUT --body-data=x https://api.github.com/repos/o/r/actions/secrets/X'
+check "${SEC}" DENY  'http PUT https://api.github.com/repos/o/r/actions/secrets/X a=b'
+check "${SEC}" allow 'curl -X POST https://vault.example.com/v1/secrets/x -d a=b'
+check "${SEC}" allow 'curl https://example.com'
 
 # The dispatcher, and the wiring that reaches it. Every guard above fails closed on a missing jq
 # or an unreadable lib.sh, and then the outermost link failed open: settings.json named each guard
@@ -480,8 +764,9 @@ fi
 
 # The regression this exists for: read_command() is jq, so without jq CMD came out empty,
 # every guard cleared its own `[ -n "${CMD}" ]` check and exited 0. Protection absent, output
-# identical to a clean pass. Runs one guard on a PATH that has everything except jq.
-echo "== fail-closed when jq is missing"
+# identical to a clean pass. Runs one guard, then the dispatcher, on a PATH that has everything
+# except jq. awk is what splits the command, so its absence gets the same treatment.
+echo "== fail-closed when jq or awk is missing"
 NOJQ="$(mktemp -d 2>/dev/null || printf '')"
 if [ -z "${NOJQ}" ] || [ ! -d "${NOJQ}" ]; then
   printf '  FAIL could not create a temp dir, so the jq-absent case never ran\n'
@@ -498,6 +783,16 @@ else
     printf '  FAIL expected DENY with jq absent, got: %s\n' "${nojq_out:-<no output - the guard passed silently>}"
     FAILURES=$((FAILURES + 1))
   fi
+  nojq_out=$(printf '{"tool_input":{"command":"echo hello"}}' \
+    | env -i PATH="${NOJQ}" "${NOJQ}/bash" "${HOOKS}/guards.sh" 2>/dev/null)
+  assert "the dispatcher relays that denial" DENY "$(verdict "${nojq_out}")"
+  ln -sf "$(command -v jq)" "${NOJQ}/jq"
+  rm -f "${NOJQ}/awk"
+  for script in guards.sh no-remote-db-writes.sh no-force-push.sh no-ci-secret-writes.sh; do
+    nojq_out=$(printf '{"tool_input":{"command":"echo hello"}}' \
+      | env -i PATH="${NOJQ}" "${NOJQ}/bash" "${HOOKS}/${script}" 2>/dev/null)
+    assert "${script} denies a command it cannot split" DENY "$(verdict "${nojq_out}")"
+  done
   rm -rf "${NOJQ}"
 fi
 

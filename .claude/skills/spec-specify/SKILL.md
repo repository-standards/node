@@ -9,7 +9,7 @@ description: Use when someone describes a feature, a behaviour, or something the
      so the vendored punctuation would have carried a rule break into each one. Prose only -
      no instruction, path or example changed. Enforced by tools/prose-check.mjs. -->
 <!-- PATCHED(repository-standards): ADR-010 - clarify chains automatically after specify -->
-**Clarify chains automatically after specify.** When this command completes, immediately continue into the clarify loop (`/spec-clarify`) in the same session - do not stop and wait to be asked. The loop is AI-led: propose answers, ask the user only what genuinely needs their call, and record every deferral ("leaving this to the technical side") in the spec's `## Clarifications` section instead of dropping it. Plan and tasks are gated: they refuse a spec that has no `## Clarifications` section or still contains open markers of the `[NEEDS ...` family (that gate is what earns `Status: ready-to-develop`).
+**Clarify chains automatically after specify.** When this command has drafted a new spec, immediately continue into the clarify loop (`/spec-clarify`) in the same session - do not stop and wait to be asked. The loop is AI-led: propose answers, ask the user only what genuinely needs their call, and record every deferral ("leaving this to the technical side") in the spec's `## Clarifications` section instead of dropping it. Plan and tasks are gated: they refuse a spec that has no `## Clarifications` section or still contains open markers of the `[NEEDS ...` family (that gate is what earns `Status: ready-to-develop`).
 
 <!-- PATCHED(repository-standards): ADR-033 - a record that already governs the request is
      read before the request is drafted, not discovered afterwards -->
@@ -54,7 +54,7 @@ Given that feature description, do this:
      - "Fix payment processing timeout bug" → "fix-payment-timeout"
 
 <!-- PATCHED(repository-standards): ADR-002 - collision detection was exact-string on the
-     generated slug, in the one skill barred from asking the user. A request whose slug did
+     generated slug, in a skill that does not ask about it. A request whose slug did
      not string-match an existing capability it functionally overlapped therefore minted a
      sibling in silence: `manager-shift-reassignment` beside an existing `shift-swap-request`
      that already described the same behaviour - the split-by-wording failure standard ADR-002 exists
@@ -66,8 +66,11 @@ Given that feature description, do this:
     arrives worded as the actor ("a manager reassigns a shift"), as the surface ("the shift
     screen"), or as the ticket that asked for it, and a generated slug matches none of those.
 
-    - **An existing capability already owns this behaviour** -> update that spec in place.
-      Name it and say why in the Completion Report; do not mint a sibling.
+    - **An existing capability already owns this behaviour** -> **stop here.** Write nothing
+      into its spec, copy no template, mint no sibling. Point `specs/feature.json` at that
+      directory (step 2 shows the shape), tell the user which capability matched and why, and
+      continue with `/spec-update`, which owns every edit to a spec that already exists. A
+      `retired` match goes back to the user instead - step 2 says how.
     - **The request spans two capabilities** (one sentence, two boundaries) -> write the
       spec for the one it is primarily about, and record the other in `## Out of scope` as
       `[NEEDS DECISION: <the boundary question>; owner: <who>]`, naming the capability it may
@@ -76,9 +79,9 @@ Given that feature description, do this:
       a guess. Splitting a capability the wrong way produces two valid specs no guard can
       compare, and nothing downstream will ever notice.
 
-    This is how the step surfaces a boundary call without breaking the rule that specify does
-    not ask: the marker blocks the clarify gate, and `/spec-clarify` - which owns the question
-    protocol - settles it before plan. Report every near-miss you considered, including the
+    This is how the step surfaces a boundary call without adding a question to the three
+    declared below: the marker blocks the clarify gate, and `/spec-clarify` - which owns every
+    other question - settles it before plan. Report every near-miss you considered, including the
     ones you ruled out and why.
 
 2. **Create the spec feature directory**:
@@ -99,19 +102,24 @@ Given that feature description, do this:
            The subject search itself is step 1b; what happens here is what the match is used for. -->
       - **Take the capability step 1b matched, not the slug.** The short name step 1 generated is yours, not the repo's: `shift-reminders` and `shift-notifications` are the same capability under two names, and `specs/shift-reminders/` not existing proves nothing. A name match catches only the easy half; step 1b's search on subject is what decides whether this request already has a home
       - **Read the matched spec's `Status` before editing it.** `retired` means stop and do not draft: the capability was ended by a decision record, and the file stays as the record of what was built, not as somewhere to add to. Name that record, say what it decided, and let the user choose - a genuinely new capability specced fresh may well be right, and the record often says so, but that is the user's call to make with the record in front of them. What you must not do is proceed on your own, under either the old slug or a new one
-      - Otherwise, if a directory matched, this is the same capability: update the existing spec in place instead of minting a new sibling directory
       <!-- PATCHED(repository-standards): ADR-002/R8 - an approved idea's slug is the common
            case of a name that will never match: it names the idea, never the capability. -->
-      - **A matched capability is `/spec-update`'s target, not a directory to mint** - say which capability you matched and why. Where step 1b left the call open, `/spec-impact` answers it. Mint only when no existing capability owns the behaviour, and name the directory after the capability, never after the request or the idea it came from
-      - Set `SPECIFY_FEATURE_DIRECTORY` to the matched capability's directory, or to `specs/<short-name>` when nothing matched. The generated short name only names the directory when the capability is genuinely new - adopting it over a matched capability's existing name is how the rival spec gets minted anyway, one bullet after the check that caught it
+      - **A matched capability is `/spec-update`'s target, not a directory to mint** - step 1b's stop applies to a match found here too; say which capability you matched and why. Where step 1b left the call open, `/spec-impact` answers it. Mint only when no existing capability owns the behaviour, and name the directory after the capability, never after the request or the idea it came from
+      - Set `SPECIFY_FEATURE_DIRECTORY` to `specs/<short-name>` only when nothing matched. The generated short name only names the directory when the capability is genuinely new - adopting it over a matched capability's existing name is how the rival spec gets minted anyway, one bullet after the check that caught it
 
-   **Create the directory and spec file**:
+   <!-- PATCHED(repository-standards): the copy was unconditional, so a matched capability or
+        a user-supplied directory had its written spec replaced by the empty template. -->
+   **If `SPECIFY_FEATURE_DIRECTORY/spec.md` already exists, stop** - however the directory was
+   chosen, including one the user named. That file is a written spec: hand it to `/spec-update`
+   exactly as step 1b does. Never copy the template over it, and never delete it to get past this.
+
+   **Create the directory and spec file** (only when no `spec.md` is there):
    - `mkdir -p SPECIFY_FEATURE_DIRECTORY`
    <!-- PATCHED(repository-standards): the spec shape is owned by the standard, not the
         engine - instantiate specs from specs/capability-spec.template.md (Spec tier /
         Serves / Status / Success metric / clarify-gate expectations), never from a
         vendored spec-template.md (which is intentionally not shipped). -->
-   - Copy `specs/capability-spec.template.md` (the standard's capability spec template) to `SPECIFY_FEATURE_DIRECTORY/spec.md` as the starting point
+   - Copy `specs/capability-spec.template.md` (the standard's capability spec template) to `SPECIFY_FEATURE_DIRECTORY/spec.md` as the starting point, with `cp -n` so an existing file survives a mistake above
    - Set `SPEC_FILE` to `SPECIFY_FEATURE_DIRECTORY/spec.md`
    - Persist the resolved path to `specs/feature.json`:
      ```json
@@ -187,12 +195,12 @@ Given that feature description, do this:
    [`validation.md`](validation.md) and run it. It creates
    `SPECIFY_FEATURE_DIRECTORY/checklists/requirements.md`, checks the spec against every item,
    and fixes what fails (max 3 iterations). `[NEEDS ...]` markers stay where they are: clarify
-   owns the questions, so do not ask the user here.
+   owns those questions, so do not ask about them here.
 
 ## Questions this skill must ask
 
-Three real `AskUserQuestion` calls - the boundary, what done means, and whatever the description
-leaves undetermined. [`questions.md`](questions.md) says where each fires and what it offers; read
+Three real `AskUserQuestion` calls and no others - the boundary, what done means, and whatever
+the description leaves undetermined. Every other gap becomes a marker for `/spec-clarify`. [`questions.md`](questions.md) says where each fires and what it offers; read
 it at steps 5.3, 5.4 and 5.7, not afterwards. The guard refuses the write until they have fired.
 
 ## Completion Report
@@ -224,5 +232,5 @@ Report completion to the user with:
 
 ## Done When
 
-- [ ] Specification written to `SPEC_FILE` and validated against quality checklist
+- [ ] Specification written to `SPEC_FILE` and validated against quality checklist - or an existing capability matched, its spec untouched, and the request handed to `/spec-update`
 - [ ] Completion reported to user with feature directory, spec file path, and checklist results

@@ -36,6 +36,21 @@ in front of it.
 - Ask in the language the user is writing in. The option strings below are the authored English
   the static check reads; what reaches the user is that same order, in their language.
 
+## When the agent has no question tool
+
+Only where `AskUserQuestion` is not among the agent's tools - never because text is quicker. If
+a person is there to answer:
+
+- Ask the same questions as plain text in the reply, **one at a time**: the full question, why it
+  matters, the same options in the same order, the recommended one marked, and that any other
+  answer is welcome. End the turn there. No answer is not a yes.
+- Record each answer the way an answer to the tool is recorded: the `## Clarifications` line, the
+  section it settles, and the `docs/adoption-provenance.md` row where the point has one.
+- If `elicitation-guard` refuses the write, it is right: it counts only answered tool calls. Do
+  not go around it. Say so and leave the spec for a session that has the tool.
+
+With nobody there to answer, do not ask and do not answer for them: write the typed markers.
+
 ## Questions this phase must ask
 
 Declared in `standard/.claude/elicitation/points.json`; the shape and the provenance states are in
@@ -52,7 +67,7 @@ Call `AskUserQuestion` for point `[spec.scope]` - header **Scope**, `metadata.so
 
 Options, in order: **tell me now** / **suggest it, I will check later** (`provisional`, plus a backlog row naming this point) / **leave a stub, do not guess** (`absent`)
 
-This skill's own description promises it asks one question at a time. Until this call existed, it had no way to ask anything.
+This skill's description promises to ask. Until this call existed, it had no way to ask anything.
 
 Records to `docs/adoption-provenance.md`: the `spec.scope` row takes the state, who answered, the date, and `the spec's Requirements section` as where the answer landed.
 
